@@ -278,7 +278,7 @@ function pcPanel(area){
     info.innerHTML=i.on?'<span class="note" style="text-align:center">在電腦的 Surge 輸入這組配對碼</span><div class="code">'+i.code+'</div><span class="note" style="text-align:center">同網路：'+(i.ip||'未連上 Wi-Fi')+(i.ip?':'+i.port:'')+'｜USB 連接也要開啟</span>':'<span class="note">開啟後電腦可以讀取、整理這支手機的檔案，關掉就停止。</span>';
   }
   call('serverInfo').then(showSv);
-  tg.onclick=async()=>{const i=await call('serverInfo');const r=await call(i.on?'serverStop':'serverStart');if(i.on&&r&&r.debugOff===false){U.toast('請把「USB 偵錯」和「無線偵錯」關掉');call('openDevSettings').catch(()=>{});}showSv(await call('serverInfo'));};
+  tg.onclick=async()=>{const i=await call('serverInfo');await call(i.on?'serverStop':'serverStart');showSv(await call('serverInfo'));};
   const list=area.querySelector('#pc-list');
   async function find(){
     list.innerHTML='<div class="ex-empty" style="padding:10px">搜尋中…</div>';
