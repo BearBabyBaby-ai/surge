@@ -7,7 +7,7 @@ const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:n
 
 // ---------- 分頁 ----------
 function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pg').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
-  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis();}
+  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt();}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
 
 // ---------- 來源 ----------
@@ -299,6 +299,148 @@ function renderShare(){
 }
 
 // ---------- 啟動 ----------
+
+// ---------- 優化（依這台電腦的 Windows 版本與硬體） ----------
+let optInit=false, OI=null, OC=[], OS=[], ON=null, OD=null, OV=null;
+const optSel=new Set();
+function initOpt(){
+  optInit=true;
+  const pg=$('#pg-opt');
+  pg.innerHTML='<div class="opt">'+
+    '<div class="panel glass o-sys" id="o-sys"><h2>'+U.ic('pc','#0b7285',22)+'這台電腦</h2><div class="o-load"><span class="spin"></span>偵測系統中…</div></div>'+
+    '<div class="panel glass o-clean"><h2>'+U.ic('broom','#b45a12',22)+'清理<span class="sp"></span><button class="btn k-g" id="o-clean-go" disabled>清除勾選項目</button></h2><div id="o-clean"><div class="o-load"><span class="spin"></span>計算中…</div></div></div>'+
+    '<div class="panel glass o-speed"><h2>'+U.ic('bolt','#5f3dc4',22)+'加速</h2><div id="o-speed"><div class="o-load"><span class="spin"></span>讀取中…</div></div></div>'+
+    '<div class="panel glass o-net"><h2>'+U.ic('wifi','#0f6f5f',22)+'網路加速<span class="sp"></span><button class="btn k-c" id="o-dns-test">測 DNS 速度</button></h2><div id="o-net"><div class="o-load"><span class="spin"></span>讀取中…</div></div></div>'+
+    '<div class="panel glass o-start"><h2>'+U.ic('app','#854d0e',22)+'開機啟動程式<span class="sp"></span><span class="hint">關掉的程式開機不會自動執行，隨時可再打開</span></h2><div id="o-start"><div class="o-load"><span class="spin"></span>讀取中…</div></div></div>'+
+  '</div>';
+  pg.addEventListener('click',optClick);
+  loadSys();
+}
+async function loadSys(){
+  try{OI=await api.opt_info();}catch(e){$('#o-sys').querySelector('.o-load').textContent=e.message;return;}
+  if(!OI.supported){$('#o-sys').querySelector('.o-load').textContent='這個功能只支援 Windows（目前是 '+OI.name+'）';['#o-clean','#o-speed','#o-net','#o-start'].forEach(s=>$(s).innerHTML='<div class="hint">不支援這個系統</div>');return;}
+  paintSys(); loadClean(); paintSpeed(); loadNet(); loadStart();
+}
+function paintSys(){
+  const i=OI, used=i.cTotal-i.cFree, pct=i.cTotal?Math.round(used/i.cTotal*100):0;
+  $('#o-sys').innerHTML='<h2>'+U.ic('pc','#0b7285',22)+'這台電腦</h2>'+
+    '<div class="o-os">'+U.esc(i.name)+'</div>'+
+    '<table class="ct o-kv"><tbody>'+
+    '<tr><th>組建</th><td>'+U.esc(i.buildText)+'</td></tr>'+
+    '<tr><th>處理器</th><td>'+U.esc(i.cpu||'—')+'</td></tr>'+
+    '<tr><th>記憶體</th><td>'+U.size(i.ramTotal)+'（可用 '+U.size(i.ramFree)+'）</td></tr>'+
+    '<tr><th>C 槽</th><td>'+(i.media?i.media+'，':'')+'剩 '+U.size(i.cFree)+'／'+U.size(i.cTotal)+'</td></tr>'+
+    '<tr><th>電源</th><td>'+U.esc(i.power.name||'—')+'</td></tr>'+
+    '</tbody></table>'+
+    '<div class="o-bar"><i style="width:'+pct+'%"></i></div>'+
+    '<button class="btn pri o-all" data-o="all">'+U.ic('bolt','#0f5f52',18)+'一鍵優化</button>'+
+    '<div class="hint">一鍵優化會做：清除勾選的暫存、清 DNS 快取、電源切到最佳效能。資源回收筒、開機程式、DNS 伺服器不會動。</div>';
+}
+async function loadClean(){
+  try{OC=await api.opt_cleanScan();}catch(e){$('#o-clean').innerHTML='<div class="hint">'+U.esc(e.message)+'</div>';return;}
+  optSel.clear(); OC.forEach(c=>{if(c.def&&c.size>0)optSel.add(c.id);}); paintClean();
+}
+const CK=['o','y','c','g','p','r'];
+function paintClean(){
+  const tot=OC.filter(c=>optSel.has(c.id)).reduce((a,c)=>a+c.size,0);
+  $('#o-clean').innerHTML='<div class="o-list">'+OC.map((c,i)=>'<div class="o-row'+(optSel.has(c.id)?' sel':'')+'" data-c="'+c.id+'" style="background:var(--'+CK[i%6]+'-l)"><span class="chk">'+U.ic('check','#fff',14,3)+'</span><span class="tx"><span class="t1">'+U.esc(c.label)+(c.admin?'<span class="o-adm">需系統管理員</span>':'')+'</span><span class="t2">'+U.esc(c.desc)+'</span></span><span class="o-sz" style="color:var(--'+CK[i%6]+'-t)">'+U.size(c.size)+'</span></div>').join('')+'</div>'+
+    '<div class="o-sum">已勾選 '+U.size(tot)+'</div>';
+  const b=$('#o-clean-go'); b.disabled=!optSel.size;
+}
+function paintSpeed(){
+  const i=OI, best=i.power.guid==='8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'&&(!i.win11||i.power.overlay==='ded574b5-45a0-4f42-8737-46345c09c238');
+  const disk=i.media==='HDD'?['磁碟重組','傳統硬碟（HDD）把零散的檔案排整齊，讀取更快，可能要跑一段時間']:['SSD 最佳化（TRIM）','告訴 SSD 哪些空間可以回收，維持寫入速度'];
+  $('#o-speed').innerHTML='<div class="o-list">'+
+    oItem('y','電源模式',i.win11?'Windows 11：切到「高效能」計畫並把電源模式調成「最佳效能」':'Windows 10：切到「高效能」電源計畫',best?'<span class="o-st on">已是最佳效能</span><button class="btn k-k" data-o="pw-bal">還原平衡</button>':'<button class="btn k-y" data-o="pw-best">切換</button>')+
+    oItem('p','視覺效果','關掉透明效果、視窗與工作列動畫，畫面切換更俐落','<span id="o-vis"><span class="spin"></span></span>')+
+    oItem('c',disk[0],disk[1]+'（C 槽，需系統管理員）','<button class="btn k-c" data-o="disk">執行</button>')+
+  '</div>';
+  api.opt_visualGet().then(v=>{OV=v;const e=$('#o-vis');if(e)e.innerHTML=v.lite?'<span class="o-st on">已關閉</span><button class="btn k-k" data-o="vis-on">還原</button>':'<button class="btn k-p" data-o="vis-off">關閉</button>';}).catch(()=>{});
+}
+function oItem(k,t,d,act){return '<div class="o-row" style="background:var(--'+k+'-l)"><span class="tx"><span class="t1">'+t+'</span><span class="t2">'+d+'</span></span><span class="o-act">'+act+'</span></div>';}
+async function loadNet(){
+  try{ON=await api.opt_net();}catch(e){$('#o-net').innerHTML='<div class="hint">'+U.esc(e.message)+'</div>';return;}
+  paintNet();
+}
+function paintNet(){
+  const n=ON, ad=n.adapters;
+  const tuneOk=!n.tune||/normal/i.test(n.tune);
+  const TN={normal:'標準',disabled:'停用',restricted:'受限',highlyrestricted:'高度受限',experimental:'實驗'};const tn=TN[(n.tune||'').toLowerCase()]||n.tune||'標準';
+  let h='<table class="ct o-ad"><thead><tr><th>網路卡</th><th>類型</th><th>速度</th><th>DNS</th></tr></thead><tbody>'+
+    (ad.length?ad.map(a=>'<tr><td>'+U.esc(a.name)+'</td><td>'+(a.wifi?'Wi-Fi':'有線')+'</td><td>'+U.esc(a.speed)+'</td><td>'+(a.dns.length?U.esc(a.dns.join('、')):'自動取得')+'</td></tr>').join(''):'<tr><td colspan="4">沒有連線中的網路卡</td></tr>')+
+    '</tbody></table>';
+  h+='<div id="o-dns">'+(OD?dnsTable():'<div class="hint">按「測 DNS 速度」比較各家 DNS 查網址的速度，可直接換成最快的</div>')+'</div>';
+  h+='<div class="o-list">'+
+    oItem('g','清除 DNS 快取','網址查詢記錄重來，解決部分網站打不開或連到舊位址','<button class="btn k-g" data-o="flush">清除</button>')+
+    oItem('o','TCP 自動調整',tuneOk?'目前是「'+tn+'」，大檔下載可用滿頻寬':'目前是「'+U.esc(tn)+'」，會限制下載速度，建議改回標準',tuneOk?'<span class="o-st on">正常</span>':'<button class="btn k-o" data-o="tcp">修正</button>')+
+    oItem('p','關閉 Windows 更新互傳','停止把更新檔分享給其他電腦，避免偷用上傳頻寬',n.p2pOff?'<span class="o-st on">已關閉</span><button class="btn k-k" data-o="p2p-on">還原</button>':'<button class="btn k-p" data-o="p2p-off">關閉</button>')+
+  '</div>';
+  $('#o-net').innerHTML=h;
+}
+function dnsTable(){
+  const best=OD.filter(d=>d.ms!=null).sort((a,b)=>a.ms-b.ms)[0];
+  const cur=OD.find(d=>d.current);
+  return '<table class="ct o-dt"><thead><tr><th>DNS</th><th>位址</th><th>查詢速度</th><th>成功</th><th></th></tr></thead><tbody>'+
+    OD.map(d=>'<tr'+(d===best?' class="best"':'')+'><td>'+U.esc(d.name)+(d.current&&d.name!=='目前使用'?'（目前）':'')+'</td><td>'+U.esc(d.ip.join('、'))+'</td><td>'+(d.ms!=null?Math.round(d.ms)+' 毫秒':'失敗')+'</td><td>'+d.ok+'／'+d.total+'</td><td>'+(d.current&&d.name!=='目前使用'?'<span class="o-st on">使用中</span>':(d.name==='目前使用'?'':'<button class="btn k-c" data-o="dns" data-ip="'+U.esc(d.ip.join(','))+'">'+(d===best?'換成最快':'改用')+'</button>'))+'</td></tr>').join('')+
+    '</tbody></table>'+
+    '<div class="o-dnsbar">'+(best?'<span class="hint">最快：'+U.esc(best.name)+(cur&&best.ms&&cur.ms?'，比目前快 '+Math.max(0,Math.round(cur.ms-best.ms))+' 毫秒':'')+'</span>':'')+'<span class="sp"></span><button class="btn k-k" data-o="dns-auto">DNS 改回自動取得</button></div>';
+}
+async function loadStart(){
+  try{OS=await api.opt_startupList();}catch(e){$('#o-start').innerHTML='<div class="hint">'+U.esc(e.message)+'</div>';return;}
+  paintStart();
+}
+function paintStart(){
+  $('#o-start').innerHTML=OS.length?'<table class="ct o-st-t"><thead><tr><th>程式</th><th>位置</th><th>開機啟動</th></tr></thead><tbody>'+
+    OS.map((s,i)=>'<tr><td>'+U.esc(s.name)+'</td><td class="o-cmd" title="'+U.esc(s.cmd)+'">'+U.esc(s.cmd)+'</td><td><button class="o-sw'+(s.on?' on':'')+'" data-o="st" data-i="'+i+'" aria-pressed="'+s.on+'" aria-label="'+U.esc(s.name)+'"><i></i></button>'+(s.admin?'<span class="o-adm">需系統管理員</span>':'')+'</td></tr>').join('')+
+    '</tbody></table>':'<div class="hint">沒有開機自動啟動的程式</div>';
+}
+async function optClick(e){
+  const r=e.target.closest('.o-row[data-c]');
+  if(r){const id=r.dataset.c;optSel.has(id)?optSel.delete(id):optSel.add(id);paintClean();return;}
+  if(e.target.closest('#o-clean-go'))return doClean(false);
+  if(e.target.closest('#o-dns-test'))return doDnsTest();
+  const b=e.target.closest('[data-o]'); if(!b)return;
+  const k=b.dataset.o;
+  const run=async(msg,fn,ok)=>{const done=U.busy(msg);try{await fn();done();if(ok)U.toast(ok);}catch(er){done();U.toast(er.message);}};
+  if(k==='all'){
+    if(!await U.confirmBox('一鍵優化？','清除勾選的暫存（'+U.size(OC.filter(c=>optSel.has(c.id)).reduce((a,c)=>a+c.size,0))+'）、清 DNS 快取、電源切到最佳效能。需要系統管理員的項目會跳出 Windows 確認視窗。','開始'))return;
+    await doClean(true); await run('清 DNS 快取…',()=>api.opt_dnsFlush()); await run('切換電源…',()=>api.opt_power('best',OI.win11));
+    OI=await api.opt_info().catch(()=>OI); paintSys(); paintSpeed(); U.toast('一鍵優化完成'); return;
+  }
+  if(k==='pw-best'||k==='pw-bal'){await run('切換電源…',()=>api.opt_power(k==='pw-best'?'best':'balanced',OI.win11),k==='pw-best'?'已切到最佳效能':'已還原平衡');OI=await api.opt_info().catch(()=>OI);paintSys();paintSpeed();return;}
+  if(k==='vis-off'||k==='vis-on'){await run('設定中…',()=>api.opt_visualSet(k==='vis-off'),k==='vis-off'?'已關閉，部分效果登出再登入後生效':'已還原，部分效果登出再登入後生效');paintSpeed();return;}
+  if(k==='disk'){if(!await U.confirmBox(OI.media==='HDD'?'磁碟重組 C 槽？':'SSD 最佳化 C 槽？',OI.media==='HDD'?'可能要跑數十分鐘，期間電腦可正常使用但會比較慢。':'通常一兩分鐘內完成。','執行'))return;await run('磁碟最佳化中…',()=>api.opt_disk(OI.media),'磁碟最佳化完成');return;}
+  if(k==='flush'){await run('清除中…',()=>api.opt_dnsFlush(),'已清除 DNS 快取');return;}
+  if(k==='tcp'){await run('修正中…',()=>api.opt_tcp(),'已改回標準');await loadNet();return;}
+  if(k==='p2p-off'||k==='p2p-on'){await run('設定中…',()=>api.opt_p2p(k==='p2p-off'),k==='p2p-off'?'已關閉 Windows 更新互傳':'已還原');await loadNet();return;}
+  if(k==='dns'||k==='dns-auto'){
+    const ips=k==='dns'?b.dataset.ip.split(','):[];
+    if(!ON.adapters.length){U.toast('沒有連線中的網路卡');return;}
+    if(!await U.confirmBox(k==='dns'?'DNS 改用 '+ips.join('、')+'？':'DNS 改回自動取得？','套用到：'+ON.adapters.map(a=>a.name).join('、')+'。隨時可以改回自動取得。','套用'))return;
+    await run('設定 DNS…',()=>api.opt_dnsSet(ON.adapters.map(a=>a.index),ips),'DNS 已更新');
+    await loadNet(); OD=null; return doDnsTest();
+  }
+  if(k==='st'){const s=OS[+b.dataset.i];const on=!s.on;try{await api.opt_startupSet(s,on);s.on=on;paintStart();U.toast((on?'已開啟 ':'已關閉 ')+s.name);}catch(er){U.toast(er.message);}return;}
+}
+async function doClean(silent){
+  const ids=[...optSel]; if(!ids.length)return;
+  if(!silent){
+    const items=OC.filter(c=>optSel.has(c.id));
+    if(!await U.confirmBox('清除 '+U.size(items.reduce((a,c)=>a+c.size,0))+'？',items.map(c=>c.label).join('、')+(optSel.has('recycle')?'。資源回收筒清空後無法還原。':'。')+'正在使用中的檔案會自動略過。','清除'))return;
+  }
+  const done=U.busy('清除中…');
+  try{const r=await api.opt_cleanRun(ids);done();U.toast('已清除 '+U.size(r.freed)+(r.notes&&r.notes.length?'；'+r.notes.join('；'):''));}catch(er){done();U.toast(er.message);}
+  $('#o-clean').innerHTML='<div class="o-load"><span class="spin"></span>重新計算中…</div>'; await loadClean();
+  OI=await api.opt_info().catch(()=>OI); paintSys();
+}
+async function doDnsTest(){
+  if(!ON)return; const b=$('#o-dns-test'); b.disabled=true;
+  const box=$('#o-dns'); if(box)box.innerHTML='<div class="o-load"><span class="spin"></span>測速中…</div>';
+  const cur=[].concat(...ON.adapters.map(a=>a.dns));
+  try{OD=await api.opt_dnsTest(cur);}catch(er){U.toast(er.message);}
+  b.disabled=false; const bx=$('#o-dns'); if(bx)bx.innerHTML=OD?dnsTable():'';
+}
+
 (async()=>{
   try{const i=await api.sys_info();SEP=i.sep;}catch(e){}
   explorerPage(); show('explorer'); statusBar();

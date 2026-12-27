@@ -88,3 +88,38 @@ table.dv tr:last-child td,table.dv tr:last-child th{border-bottom:0}
 .linkbox{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;flex:1;text-align:center;padding:20px}
 .linkbox .row{display:flex;gap:10px;align-items:center}
 .linkbox input{height:46px;width:220px;border:1.5px solid rgba(150,115,80,.35);border-radius:14px;padding:0 12px;font-size:20px;letter-spacing:.2em;text-align:center;background:#fff;outline:none}
+/* 優化 */
+.opt{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:330px minmax(0,1fr) minmax(0,1fr);grid-template-areas:"sys clean speed" "sys net net" "start start start";grid-template-rows:max-content max-content max-content;gap:14px;align-content:start;padding-bottom:6px}
+.o-sys{grid-area:sys}.o-clean{grid-area:clean}.o-speed{grid-area:speed}.o-net{grid-area:net}.o-start{grid-area:start}
+.opt .panel h2 .sp,.o-dnsbar .sp{flex:1}
+.opt .panel h2 .btn{height:36px;font-size:14px}
+.o-load{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mut);padding:10px 0}
+.o-os{font-size:20px;color:var(--title)}
+.o-kv th{width:70px;background:var(--c-p);color:var(--c-t);font-weight:400}
+.o-kv td{word-break:break-all}
+.o-bar{height:8px;border-radius:999px;background:var(--g-p);overflow:hidden}.o-bar i{display:block;height:100%;background:var(--y-s)}
+.o-all{height:50px;font-size:17px}
+.o-list{display:flex;flex-direction:column;gap:8px}
+.o-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:16px;border:1.5px solid rgba(255,255,255,.95)}
+.o-row[data-c]{cursor:pointer}
+.o-row .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.o-row .t1{font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.o-row .t2{font-size:12px;color:var(--mut)}
+.o-row .o-sz{font-size:15px;white-space:nowrap}
+.o-row .o-act{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.o-row .o-act .btn{height:36px;font-size:14px;padding:0 14px}
+.o-adm{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--r-p);color:var(--r-t);white-space:nowrap}
+.o-st{font-size:13px;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.o-st.on{background:var(--g-p);color:var(--g-t)}
+.o-sum{text-align:right;font-size:14px;color:var(--ink2)}
+.o-ad td,.o-dt td,.o-st-t td{word-break:break-all}
+.o-dt tr.best td{background:var(--g-l)}
+.o-dt .btn{height:32px;font-size:13px;padding:0 12px}
+.o-dnsbar{display:flex;align-items:center;gap:10px;margin-top:8px}
+.o-dnsbar .btn{height:34px;font-size:13px}
+#o-dns{margin:4px 0}
+.o-cmd{max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--mut)}
+.o-sw{width:46px;height:26px;border-radius:999px;border:0;background:#d9dee2;position:relative;cursor:pointer;vertical-align:middle;margin:0 6px}
+.o-sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);transition:left .15s}
+.o-sw.on{background:var(--teal)}.o-sw.on i{left:23px}
+.opt .panel{min-height:auto}

@@ -7,6 +7,7 @@ const { Worker } = require('worker_threads');
 const F = require('./lib/fsops');
 const S = require('./lib/server');
 const A = require('./lib/adb');
+const O = require('./lib/optimize');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'surge', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 let win = null;
@@ -52,6 +53,23 @@ app.whenReady().then(() => {
 app.on('window-all-closed', async () => { await A.stopMirror(); S.stop(); app.quit(); });
 
 const h = (name, fn) => ipcMain.handle(name, async (e, ...a) => fn(...a));
+
+// ---------- 電腦優化 ----------
+h('opt:info', () => O.info());
+h('opt:cleanScan', () => O.cleanScan());
+h('opt:cleanRun', ids => O.cleanRun(ids));
+h('opt:startupList', () => O.startupList());
+h('opt:startupSet', (it, on) => O.startupSet(it, on));
+h('opt:power', (m, w11) => O.powerSet(m, w11));
+h('opt:visualGet', () => O.visualGet());
+h('opt:visualSet', v => O.visualSet(v));
+h('opt:disk', m => O.diskOptimize(m));
+h('opt:net', () => O.netInfo());
+h('opt:dnsTest', cur => O.dnsTest(cur));
+h('opt:dnsSet', (idx, sv) => O.dnsSet(idx, sv));
+h('opt:dnsFlush', () => O.dnsFlush());
+h('opt:tcp', () => O.tcpTune());
+h('opt:p2p', off => O.p2pSet(off));
 
 // ---------- 本機檔案 ----------
 h('fs:list', (p) => F.list(app, p));
