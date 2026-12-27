@@ -63,6 +63,36 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (bridge != null) bridge.emit("resume", "{}");
+        new Thread(this::removeOldInstallers).start();
+    }
+
+    /** 安裝或更新好之後，把下載下來、版本不比現在新的 Surge 安裝檔（.apk）刪掉。 */
+    void removeOldInstallers() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) return;
+            android.content.pm.PackageManager pm = getPackageManager();
+            long cur = verCode(pm.getPackageInfo(getPackageName(), 0));
+            java.io.File root = android.os.Environment.getExternalStorageDirectory();
+            java.util.List<String> gone = new java.util.ArrayList<>();
+            for (String d : new String[]{"", "Download", "Documents"}) scanApk(new java.io.File(root, d), d.isEmpty() ? 0 : 2, pm, cur, gone);
+            if (!gone.isEmpty()) android.media.MediaScannerConnection.scanFile(this, gone.toArray(new String[0]), null, null);
+        } catch (Exception ignored) { }
+    }
+
+    void scanApk(java.io.File dir, int depth, android.content.pm.PackageManager pm, long cur, java.util.List<String> gone) {
+        java.io.File[] fs = dir.listFiles();
+        if (fs == null) return;
+        for (java.io.File f : fs) {
+            if (f.isDirectory()) { if (depth > 0 && !f.getName().startsWith(".")) scanApk(f, depth - 1, pm, cur, gone); continue; }
+            if (!f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) continue;
+            android.content.pm.PackageInfo pi = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
+            if (pi == null || !getPackageName().equals(pi.packageName)) continue;
+            if (verCode(pi) <= cur && f.delete()) gone.add(f.getAbsolutePath());
+        }
+    }
+
+    static long verCode(android.content.pm.PackageInfo pi) {
+        return android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
     }
 
     /** 手機返回鍵：交給畫面退回上一層，畫面沒有上一層才離開。 */
