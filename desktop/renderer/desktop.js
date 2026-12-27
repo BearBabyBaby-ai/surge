@@ -290,10 +290,10 @@ async function lanFind(){
   l.onclick=e=>{const r=e.target.closest('[data-i]');if(!r)return;const p=ps[+r.dataset.i];state.lanBase='http://'+p.ip+':'+(p.port||8686);state.dev={model:p.name};statusBar();renderPhone();};
 }
 function renderLinked(pg){
-  const hasMirror=!!state.serial;
+  const hasMirror=!!state.serial&&!!state.link, needCode=!!state.serial&&!state.link;
   pg.innerHTML='<div style="display:flex;gap:22px;flex:1;min-height:0">'+
     '<div class="panel glass mirror" id="mirror-panel"><div class="mtop" style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>'+U.bubble('phone','g',34,18)+'手機投影</h2><button class="btn k-c" id="fs-btn" style="height:40px">'+U.ic('full','currentColor',16)+'全螢幕</button></div>'+
-      '<div class="screen"><div class="frame" id="frame">'+(hasMirror?'<canvas id="mcv"></canvas><div class="ph" id="mph">正在連接手機畫面…</div>':'<div class="ph">只用檔案共用時不投影。<br>要投影請用 USB 或無線偵錯連線。</div>')+'</div></div>'+
+      '<div class="screen"><div class="frame" id="frame">'+(hasMirror?'<canvas id="mcv"></canvas><div class="ph" id="mph">正在連接手機畫面…</div>':needCode?'<div class="ph">請先在右邊輸入手機 Surge 上的<br>6 位數配對碼，才會開始投影</div>':'<div class="ph">只用檔案共用時不投影。<br>要投影請用 USB 或無線偵錯連線。</div>')+'</div></div>'+
       (hasMirror?'<textarea id="mkb" aria-hidden="true" tabindex="-1"></textarea><div class="mkeys"><button class="btn k-c" data-k="4">返回</button><button class="btn k-c" data-k="3">主畫面</button><button class="btn k-c" data-k="187">多工</button></div>':'')+
       '<div class="hint mtop">'+(hasMirror?'可直接用滑鼠點、滑、滾輪捲動，用鍵盤打字；右鍵是返回':'即時顯示手機目前畫面')+'</div>'+(hasMirror?'<button class="btn k-o mtop" id="trim" style="height:40px">'+U.ic('broom','currentColor',16)+'清除手機全部 App 暫存</button>':'')+'</div>'+
     '<div class="panel glass exwrap"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2>'+U.bubble('fold','y',34,18)+'檔案共用</h2><span class="hint">兩邊都裝 Surge 時，可直接讀取對方的檔案；可把電腦的檔案直接拖進來</span></div><div id="share" class="ex-desk" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div></div>';
@@ -341,7 +341,7 @@ function renderShare(){
       const done=U.busy('連線中…');
       try{const base=state.serial?await api.adb_linkFiles(state.serial):state.lanBase;const info=JSON.parse(await api.phone_req(base+'/api/info','GET',code,null));
         state.link={base,code,name:info.name||'手機',root:info.root||'/storage/emulated/0'};done();
-        if(!state.dev||!state.dev.free)state.dev=Object.assign(state.dev||{},{free:info.free,model:(state.dev&&state.dev.model)||info.name});statusBar();renderShare();renderSide();}
+        if(!state.dev||!state.dev.free)state.dev=Object.assign(state.dev||{},{free:info.free,model:(state.dev&&state.dev.model)||info.name});statusBar();renderSide();if(state.serial)renderPhone();else renderShare();}
       catch(e){done();U.toast(e.message);}};
     $('#plink').onclick=go; $('#pcode').onkeydown=e=>{if(e.key==='Enter')go();};
     return;
