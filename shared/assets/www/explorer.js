@@ -46,11 +46,10 @@ Explorer.prototype.build=function(){
   this.body.addEventListener('touchmove',cancelLp,{passive:true});
   this.body.addEventListener('scroll',()=>{if(this.body.scrollTop+this.body.clientHeight>this.body.scrollHeight-600)this.more();});
   if(this.opt.desktop){
-    this.keyH=e=>{if(!this.ex.isConnected||U.layerCount()||document.activeElement===this.search)return;
+    this.keyH=e=>{const ae=document.activeElement;if(!this.ex.isConnected||U.layerCount()||ae===this.search||(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.isContentEditable)))return;
       if(e.key==='Delete'){e.preventDefault();this.actDelete();}
       else if(e.key==='F2'){e.preventDefault();this.actRename();}
       else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();this.selectAll();}
-      else if(e.key==='Backspace'){e.preventDefault();this.up();}
       else if(e.key==='F5'){e.preventDefault();this.load();}
       else if(e.key==='Enter'&&this.sel.size===1){const p=[...this.sel][0];const en=this.shown.find(x=>x.path===p);if(en)this.openEntry(en);}};
     document.addEventListener('keydown',this.keyH);
