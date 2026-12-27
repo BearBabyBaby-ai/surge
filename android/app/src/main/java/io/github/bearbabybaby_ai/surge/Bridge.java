@@ -126,8 +126,8 @@ public class Bridge {
             case "memory": return memory();
             case "storage": return storage();
             case "category": return category(a.getString("cat"));
-            case "list": return FileOps.list(a.optString("path"), a.optBoolean("hidden"));
-            case "search": return FileOps.search(a.optString("path"), a.getString("q"));
+            case "list": return FileOps.list(a.optString("path"), a.optBoolean("hidden"), true);
+            case "search": return FileOps.search(a.optString("path"), a.getString("q"), true);
             case "mkdir": return FileOps.mkdir(act, a.getString("dir"), a.getString("name"));
             case "rename": return FileOps.rename(act, a.getString("path"), a.getString("name"));
             case "delete": return FileOps.delete(act, a.getJSONArray("paths"));
@@ -317,16 +317,16 @@ public class Bridge {
 
     JSONArray category(String c) throws Exception {
         JSONArray out = new JSONArray();
-        if (c.equals("download")) return FileOps.list(new File(FileOps.ROOT, "Download").getAbsolutePath(), false);
+        if (c.equals("download")) return FileOps.list(new File(FileOps.ROOT, "Download").getAbsolutePath(), false, true);
         String sel = catSelection(c);
-        if (sel == null) return FileOps.list(FileOps.ROOT, false);
+        if (sel == null) return FileOps.list(FileOps.ROOT, false, true);
         try (Cursor cu = act.getContentResolver().query(MediaStore.Files.getContentUri("external"),
                 new String[]{MediaStore.Files.FileColumns.DATA}, sel, null, MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC")) {
             if (cu != null) while (cu.moveToNext()) {
                 String p = cu.getString(0);
                 if (p == null) continue;
                 File f = new File(p);
-                if (f.isFile()) out.put(FileOps.entry(f));
+                if (f.isFile() && FileOps.deletable(f)) out.put(FileOps.entry(f));
             }
         }
         return out;
@@ -528,7 +528,7 @@ public class Bridge {
                 String p = cu.getString(0);
                 if (p == null || p.contains("/.") || p.contains("/Android/")) continue;
                 File f = new File(p);
-                if (f.isFile()) out.put(FileOps.entry(f));
+                if (f.isFile() && FileOps.deletable(f)) out.put(FileOps.entry(f));
             }
         }
         return out;
@@ -562,7 +562,8 @@ public class Bridge {
         if (fs == null) return;
         for (File f : fs) {
             if (f.getName().startsWith(".")) continue;
-            if (f.isDirectory()) { if (!(depth == 0 && f.getName().equals("Android"))) walkFiles(f, out, min, depth + 1); }
+            if (!FileOps.deletable(f)) continue;
+            if (f.isDirectory()) walkFiles(f, out, min, depth + 1);
             else if (f.length() >= min) out.add(f);
         }
     }

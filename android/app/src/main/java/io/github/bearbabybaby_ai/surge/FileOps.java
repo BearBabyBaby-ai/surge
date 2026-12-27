@@ -63,34 +63,51 @@ final class FileOps {
         return o;
     }
 
-    static JSONArray list(String path, boolean hidden) throws JSONException {
+    static JSONArray list(String path, boolean hidden) throws JSONException { return list(path, hidden, false); }
+
+    /** onlyDeletable：手機 App 自己看時，刪不掉的系統檔案與資料夾不列出。 */
+    static JSONArray list(String path, boolean hidden, boolean onlyDeletable) throws JSONException {
         File dir = new File(path == null || path.isEmpty() ? ROOT : path);
         JSONArray a = new JSONArray();
         File[] fs = dir.listFiles();
         if (fs == null) return a;
         for (File f : fs) {
             if (!hidden && f.getName().startsWith(".")) continue;
+            if (onlyDeletable && !deletable(f)) continue;
             a.put(entry(f));
         }
         return a;
     }
 
+    /** 這個檔案或資料夾刪得掉嗎（系統資料夾 Android、Android/data、Android/obb 與沒有寫入權限的都算刪不掉）。 */
+    static boolean deletable(File f) {
+        String p = f.getAbsolutePath();
+        if (f.getName().startsWith(".")) return false;
+        if (p.equals(ROOT + "/Android") || p.startsWith(ROOT + "/Android/data") || p.startsWith(ROOT + "/Android/obb")) return false;
+        File par = f.getParentFile();
+        if (par == null || !par.canWrite()) return false;
+        return f.canWrite();
+    }
+
     /** 在資料夾（含子資料夾）找名稱含關鍵字的檔案。 */
-    static JSONArray search(String path, String q) throws JSONException {
+    static JSONArray search(String path, String q) throws JSONException { return search(path, q, false); }
+
+    static JSONArray search(String path, String q, boolean onlyDeletable) throws JSONException {
         JSONArray a = new JSONArray();
         String k = q.toLowerCase(Locale.ROOT);
-        walkSearch(new File(path == null || path.isEmpty() ? ROOT : path), k, a, 0);
+        walkSearch(new File(path == null || path.isEmpty() ? ROOT : path), k, a, 0, onlyDeletable);
         return a;
     }
 
-    private static void walkSearch(File d, String k, JSONArray out, int depth) throws JSONException {
+    private static void walkSearch(File d, String k, JSONArray out, int depth, boolean onlyDeletable) throws JSONException {
         if (depth > 24) return;
         File[] fs = d.listFiles();
         if (fs == null) return;
         for (File f : fs) {
             if (f.getName().startsWith(".")) continue;
+            if (onlyDeletable && !deletable(f)) continue;
             if (f.getName().toLowerCase(Locale.ROOT).contains(k)) out.put(entry(f));
-            if (f.isDirectory()) walkSearch(f, k, out, depth + 1);
+            if (f.isDirectory()) walkSearch(f, k, out, depth + 1, onlyDeletable);
         }
     }
 

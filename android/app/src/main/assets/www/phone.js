@@ -132,7 +132,7 @@ function optScreen(){
   async function start(){
     await refreshPerm();
     if(!perm.allFiles){s.resume=permCard(el,()=>{s.resume=()=>refreshMem();start();});return;}
-    s.resume=()=>{refreshMem();loadScan();};
+    s.resume=()=>{refreshMem();loadScan();loadBig();};
     draw(); refreshMem(); loadScan(); loadBig();
     clearInterval(timer); timer=setInterval(refreshMem,5000);
   }
