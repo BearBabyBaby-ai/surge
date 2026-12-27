@@ -1,7 +1,7 @@
 {
   "name": "surge",
   "productName": "Surge",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Surge 電腦端：手機投影、檔案共用、檔案總管、檔案分析",
   "main": "main.js",
   "author": "BearBabyBaby-ai",
@@ -33,7 +33,8 @@
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "build/Surge-installer.ico",
       "uninstallerIcon": "build/Surge.ico",
-      "shortcutName": "Surge"
+      "shortcutName": "Surge",
+      "include": "build/installer.nsh"
     }
   }
 }
