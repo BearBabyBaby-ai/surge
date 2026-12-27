@@ -58,7 +58,7 @@ async function reverse(serial, remote, local) { try { await run(['-s', serial, '
 // 熱點：手機自己的 IP（看電腦是不是連在這支手機的熱點）、切成網路 adb 模式（重開機前有效）
 async function phoneIps(serial) { try { const o = await sh(serial, 'ip -4 -o addr show'); return [...o.matchAll(/inet (\d+\.\d+\.\d+\.\d+)/g)].map(m => m[1]).filter(ip => !ip.startsWith('127.')); } catch (e) { return []; } }
 // 讓手機 Surge 能在關閉「讓電腦讀取這支手機」時自己關偵錯
-async function grantDebugSwitch(serial) { try { await sh(serial, 'pm grant io.github.bearbabybaby_ai.surge android.permission.WRITE_SECURE_SETTINGS'); return true; } catch (e) { return false; } }
+async function grantDebugSwitch(serial) { try { await sh(serial, 'pm grant io.github.bearbabybaby_ai.surge android.permission.WRITE_SECURE_SETTINGS'); return { ok: true }; } catch (e) { return { ok: false, err: String(e.message || e) }; } }
 async function tcpip(serial) { return run(['-s', serial, 'tcpip', '5555'], { timeout: 15000 }); }
 async function gateways() {
   return new Promise(ok => {

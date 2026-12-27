@@ -699,13 +699,17 @@ public class Bridge {
     /** 關閉「讓電腦讀取這支手機」時一起關掉 USB 偵錯與無線偵錯（需電腦端用 USB 授權過一次）。 */
     JSONObject debugOff() throws Exception {
         JSONObject o = new JSONObject();
-        boolean ok = true;
+        if (act.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) {
+            o.put("debugOff", false); o.put("why", "notGranted"); return o;
+        }
+        android.content.ContentResolver cr = act.getContentResolver();
+        try { Settings.Global.putInt(cr, "adb_wifi_enabled", 0); } catch (Exception ignored) { }
         try {
-            android.content.ContentResolver cr = act.getContentResolver();
-            Settings.Global.putInt(cr, "adb_wifi_enabled", 0);
             Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 0);
-        } catch (Exception e) { ok = false; }
-        o.put("debugOff", ok);
+            o.put("debugOff", true);
+        } catch (Exception e) {
+            o.put("debugOff", false); o.put("why", String.valueOf(e.getMessage()));
+        }
         return o;
     }
 

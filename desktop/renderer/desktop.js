@@ -213,7 +213,8 @@ async function hotspotAuto(){
   for(const g of hsGws){if(state.devices.some(d=>d.serial===g+':5555'))continue;try{await api.adb_connect(g+':5555');}catch(e){}}
 }
 async function selectDevice(serial){
-  api.adb_grant(serial).catch(()=>{});
+  api.adb_grant(serial).then(r=>{if(!r||r.ok)return;const e=r.err||'';
+    U.toast(/Unknown package/i.test(e)?'手機還沒裝 Surge，無法設定自動關閉偵錯':/not a changeable|has not requested/i.test(e)?'手機 Surge 版本太舊，請更新後再按一次連線':/SecurityException|monitor|USER_RESTRICTION/i.test(e)?'手機擋下自動關閉偵錯的授權：OPPO 請到開發者選項打開「停用權限監控」，再按一次連線':'自動關閉偵錯的授權失敗：'+e.slice(0,80));}).catch(()=>{});
   if(!isWifi(serial))await hotspotPrep(serial);
   state.serial=serial; state.lanBase=null;
   state.dev=await api.adb_info(serial).catch(()=>({serial}));
