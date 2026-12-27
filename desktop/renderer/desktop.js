@@ -164,8 +164,20 @@ function selectItem(it){anSel=it;const t=it.dir?U.TYPE.folder:(U.TYPE[it.type]||
 
 // ---------- 手機 ----------
 let mirror=null, mirrorOn=false, pollT;
+let lanFail=0;
+async function lanAlive(){
+  const L=state.link;if(!L)return;
+  const ok=await Promise.race([api.phone_req(L.base+'/api/info','GET',L.code,null).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),5000))]);
+  if(ok){lanFail=0;return;}
+  if(++lanFail>=2&&state.lanBase){lanFail=0;U.toast('手機連線已中斷');disconnect(true);}
+}
 async function poll(){
-  try{const ds=await api.adb_devices();state.devices=ds;ds.forEach(d=>{if(!state.firstSeen[d.serial])state.firstSeen[d.serial]=Date.now();});
+  try{let ds=await api.adb_devices();
+    // 手機關掉熱點或網路後，斷線的無線裝置直接移除，不再顯示
+    ds.filter(d=>d.wifi&&d.state!=='device'&&d.state!=='unauthorized').forEach(d=>{api.adb_disconnect(d.serial).catch(()=>{});delete state.firstSeen[d.serial];});
+    ds=ds.filter(d=>d.state==='device'||d.state==='unauthorized');
+    state.devices=ds;ds.forEach(d=>{if(!state.firstSeen[d.serial])state.firstSeen[d.serial]=Date.now();});
+    if(state.lanBase&&!state.serial&&state.link)lanAlive();
     if(state.serial&&!ds.some(d=>d.serial===state.serial&&d.state==='device')){U.toast('手機連線已中斷');disconnect(true);}
     if(state.page==='phone'&&!state.serial&&!state.lanBase){updateConnectDevices();if(!ds.some(d=>d.state==='device'))hotspotAuto();}
   }catch(e){}
