@@ -1,0 +1,125 @@
+// 電腦本機檔案的讀取與增減（本機檔案總管、給手機讀取共用）
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const os = require('os');
+
+const EXT = {
+  image: 'jpg jpeg png gif webp heic heif bmp tif tiff svg ico dng raw cr2 nef arw',
+  video: 'mp4 mkv mov avi 3gp webm m4v wmv flv mpg mpeg ts',
+  audio: 'mp3 m4a aac wav flac ogg amr opus wma',
+  doc: 'pdf doc docx xls xlsx ppt pptx txt csv rtf odt ods odp md epub html htm json xml',
+  apk: 'apk apks xapk exe msi',
+  zip: 'zip rar 7z tar gz bz2 xz iso'
+};
+const MAP = {};
+for (const k of Object.keys(EXT)) for (const e of EXT[k].split(' ')) MAP[e] = k;
+function typeOf(name, dir) {
+  if (dir) return 'folder';
+  const i = name.lastIndexOf('.');
+  return (i >= 0 && MAP[name.slice(i + 1).toLowerCase()]) || 'other';
+}
+
+async function entry(full, name) {
+  try {
+    const st = await fsp.stat(full);
+    const dir = st.isDirectory();
+    const o = { name: name || path.basename(full) || full, path: full, dir, size: dir ? 0 : st.size, mtime: st.mtimeMs, type: typeOf(name || full, dir) };
+    return o;
+  } catch (e) { return null; }
+}
+
+const isWin = process.platform === 'win32';
+function drives() {
+  if (!isWin) return ['/'];
+  const out = [];
+  for (let c = 65; c <= 90; c++) { const d = String.fromCharCode(c) + ':\\'; try { fs.accessSync(d); out.push(d); } catch (e) {} }
+  return out;
+}
+
+function special(app) {
+  const s = [['桌面', 'desktop'], ['下載', 'downloads'], ['文件', 'documents'], ['圖片', 'pictures'], ['音樂', 'music'], ['影片', 'videos']];
+  const out = [];
+  for (const [label, k] of s) { try { const p = app.getPath(k); if (fs.existsSync(p)) out.push({ label, path: p }); } catch (e) {} }
+  return out;
+}
+
+/** 根目錄（''）：常用資料夾 + 各磁碟 */
+async function root(app) {
+  const out = [];
+  for (const s of special(app)) { const e = await entry(s.path, s.label); if (e) { e.quick = true; out.push(e); } }
+  for (const d of drives()) {
+    const e = { name: isWin ? d.slice(0, 2) : d, path: d, dir: true, size: 0, mtime: 0, type: 'folder', drive: true };
+    try { const st = await fsp.statfs(d); e.total = st.blocks * st.bsize; e.free = st.bavail * st.bsize; } catch (er) {}
+    out.push(e);
+  }
+  return out;
+}
+
+async function list(app, p, hidden) {
+  if (!p) return root(app);
+  const names = await fsp.readdir(p, { withFileTypes: true });
+  const out = [];
+  await Promise.all(names.map(async d => {
+    if (!hidden && (d.name.startsWith('.') || d.name === 'desktop.ini' || d.name === 'Thumbs.db' || d.name === '$RECYCLE.BIN' || d.name === 'System Volume Information')) return;
+    const e = await entry(path.join(p, d.name), d.name);
+    if (e) {
+      if (e.dir) { try { e.count = (await fsp.readdir(e.path)).length; } catch (er) { e.count = null; } }
+      out.push(e);
+    }
+  }));
+  return out;
+}
+
+async function search(app, p, q, limitMs) {
+  const k = q.toLowerCase(); const out = [];
+  const roots = p ? [p] : (await root(app)).map(e => e.path);
+  const end = Date.now() + (limitMs || 120000);
+  async function walk(d, depth) {
+    if (depth > 30 || Date.now() > end) return;
+    let names; try { names = await fsp.readdir(d, { withFileTypes: true }); } catch (e) { return; }
+    for (const n of names) {
+      if (n.name.startsWith('.') || n.name === '$RECYCLE.BIN' || n.name === 'System Volume Information') continue;
+      const full = path.join(d, n.name);
+      if (n.name.toLowerCase().includes(k)) { const e = await entry(full, n.name); if (e) out.push(e); }
+      if (n.isDirectory()) await walk(full, depth + 1);
+    }
+  }
+  for (const r of roots) await walk(r, 0);
+  return out;
+}
+
+function validName(n) { return n && n.trim() && !/[\\/:*?"<>|]/.test(n) && n !== '.' && n !== '..'; }
+function unique(dir, name) {
+  let f = path.join(dir, name); if (!fs.existsSync(f)) return f;
+  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+  for (let i = 1; ; i++) { f = path.join(dir, base + ' (' + i + ')' + ext); if (!fs.existsSync(f)) return f; }
+}
+async function mkdir(dir, name) { if (!validName(name)) throw new Error('名稱不正確'); const f = unique(dir, name.trim()); await fsp.mkdir(f); return f; }
+async function rename(p, name) {
+  if (!validName(name)) throw new Error('名稱不正確');
+  const t = path.join(path.dirname(p), name.trim());
+  if (fs.existsSync(t) && t.toLowerCase() !== p.toLowerCase()) throw new Error('已經有同名的檔案');
+  await fsp.rename(p, t); return t;
+}
+async function remove(shell, paths, toTrash) {
+  for (const p of paths) {
+    if (toTrash) { try { await shell.trashItem(p); continue; } catch (e) { /* 改用直接刪除 */ } }
+    await fsp.rm(p, { recursive: true, force: true });
+  }
+  return true;
+}
+async function copyMove(paths, dest, move, onProgress) {
+  for (const p of paths) {
+    const destAbs = path.resolve(dest), srcAbs = path.resolve(p);
+    if (destAbs === srcAbs || destAbs.startsWith(srcAbs + path.sep)) throw new Error('不能放進自己裡面');
+    const t = unique(dest, path.basename(p));
+    if (move) { try { await fsp.rename(p, t); continue; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
+    await fsp.cp(p, t, { recursive: true, preserveTimestamps: true, errorOnExist: true });
+    if (move) await fsp.rm(p, { recursive: true, force: true });
+    if (onProgress) onProgress();
+  }
+  return true;
+}
+
+module.exports = { typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };

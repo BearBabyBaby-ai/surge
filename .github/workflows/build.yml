@@ -1,0 +1,58 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: 打包 APK（未簽章）
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: 整理
+        run: cp android/app/build/outputs/apk/release/app-release-unsigned.apk surge-unsigned.apk
+      - name: 發佈 native-build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-build
+          name: 手機 APK（未簽章）
+          prerelease: true
+          files: surge-unsigned.apk
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: 下載 adb 與投影元件
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          New-Item -ItemType Directory -Force vendor | Out-Null
+          Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip
+          Expand-Archive pt.zip -DestinationPath vendor -Force
+          New-Item -ItemType Directory -Force vendor/scrcpy-server | Out-Null
+          Invoke-WebRequest https://github.com/Genymobile/scrcpy/releases/download/v2.7/scrcpy-server-v2.7 -OutFile vendor/scrcpy-server/scrcpy-server
+      - name: 打包安裝檔（未簽章）
+        working-directory: desktop
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+          copy dist\surge-setup.exe ..\surge-setup.exe
+      - name: 發佈 desktop-build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-build
+          name: 電腦版安裝檔（未簽章）
+          prerelease: true
+          files: surge-setup.exe

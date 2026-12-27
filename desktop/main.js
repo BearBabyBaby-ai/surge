@@ -1,0 +1,155 @@
+// Surge 電腦端主程式
+const { app, BrowserWindow, ipcMain, shell, nativeImage, protocol, net: enet, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const { Worker } = require('worker_threads');
+const F = require('./lib/fsops');
+const S = require('./lib/server');
+const A = require('./lib/adb');
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'surge', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+let win = null;
+const sharedDir = () => app.isPackaged ? path.join(process.resourcesPath, 'www-shared') : path.join(__dirname, 'www-shared');
+
+function mimeOf(f) {
+  const e = path.extname(f).toLowerCase();
+  return { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon' }[e] || 'application/octet-stream';
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 940, minWidth: 1024, minHeight: 680, title: 'Surge',
+    icon: path.join(__dirname, 'build', 'Surge.ico'), backgroundColor: '#dcf0fa', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+  });
+  win.setMenuBarVisibility(false);
+  win.loadURL('surge://app/index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.on('closed', () => { win = null; });
+}
+
+app.whenReady().then(() => {
+  A.init(process.resourcesPath, __dirname);
+  protocol.handle('surge', async req => {
+    const u = new URL(req.url);
+    if (u.host === 'thumb') {
+      try {
+        const img = await nativeImage.createThumbnailFromPath(u.searchParams.get('path'), { width: 320, height: 320 });
+        if (img.isEmpty()) return new Response('', { status: 404 });
+        return new Response(img.toJPEG(82), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=600' } });
+      } catch (e) { return new Response('', { status: 404 }); }
+    }
+    if (u.host === 'app') {
+      let p = decodeURIComponent(u.pathname).replace(/^\/+/, '');
+      const file = p.startsWith('shared/') ? path.join(sharedDir(), p.slice(7)) : path.join(__dirname, 'renderer', p);
+      try { return new Response(fs.readFileSync(file), { headers: { 'Content-Type': mimeOf(file) } }); } catch (e) { return new Response('not found', { status: 404 }); }
+    }
+    return new Response('', { status: 404 });
+  });
+  createWindow();
+});
+app.on('window-all-closed', async () => { await A.stopMirror(); S.stop(); app.quit(); });
+
+const h = (name, fn) => ipcMain.handle(name, async (e, ...a) => fn(...a));
+
+// ---------- 本機檔案 ----------
+h('fs:list', (p) => F.list(app, p));
+h('fs:search', (p, q) => F.search(app, p, q));
+h('fs:mkdir', (d, n) => F.mkdir(d, n));
+h('fs:rename', (p, n) => F.rename(p, n));
+h('fs:delete', (ps) => F.remove(shell, ps, true));
+h('fs:copy', (ps, d) => F.copyMove(ps, d, false));
+h('fs:move', (ps, d) => F.copyMove(ps, d, true));
+h('fs:open', async (p) => { const r = await shell.openPath(p); if (r) throw new Error(r); return true; });
+h('fs:reveal', (p) => { shell.showItemInFolder(p); return true; });
+h('fs:root', () => F.root(app));
+h('fs:special', () => F.special(app));
+h('fs:pickDir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
+h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.getVersion() }));
+
+// ---------- 檔案分析 ----------
+let worker = null, views = {}, vid = 0;
+function newWorker() {
+  if (worker) worker.terminate();
+  worker = new Worker(path.join(__dirname, 'lib', 'scanworker.js'));
+  worker.on('message', m => {
+    if (m.type === 'view') { const cb = views[m.id]; delete views[m.id]; if (cb) cb(m.data); return; }
+    if (win) win.webContents.send('scan:event', m);
+  });
+  worker.on('error', e => { if (win) win.webContents.send('scan:event', { type: 'error', message: e.message }); });
+}
+h('scan:start', (dir) => { newWorker(); worker.postMessage({ type: 'scan', dir }); return true; });
+h('scan:stop', () => { if (worker) { worker.terminate(); worker = null; } return true; });
+h('scan:view', (p, depth) => new Promise(ok => { if (!worker) return ok(null); const id = ++vid; views[id] = ok; worker.postMessage({ type: 'view', id, path: p, depth }); }));
+
+// ---------- 讓手機讀取這台電腦 ----------
+h('srv:start', async () => { const i = S.start(app, shell, nativeImage); reverseAll(); return i; });
+h('srv:stop', () => S.stop());
+h('srv:info', () => S.info());
+async function reverseAll() { try { for (const d of await A.devices()) if (d.state === 'device') await A.reverse(d.serial, 'tcp:8688', 'tcp:8688'); } catch (e) {} }
+
+// ---------- 手機連線（adb） ----------
+h('adb:devices', () => A.devices());
+h('adb:info', (s) => A.devInfo(s));
+h('adb:pair', (hp, code) => A.pair(hp, code));
+h('adb:connect', (hp) => A.connect(hp));
+h('adb:disconnect', (s) => A.disconnect(s));
+h('adb:mdnsPort', (ip) => A.mdnsConnectPort(ip));
+h('adb:trimCaches', (s) => A.trimCaches(s));
+h('adb:linkFiles', async (s) => { await A.forward(s, 'tcp:18686', 'tcp:8686'); if (S.info().on) await A.reverse(s, 'tcp:8688', 'tcp:8688'); return 'http://127.0.0.1:18686'; });
+h('mirror:start', (s) => A.startMirror(s, pkt => { if (win) win.webContents.send('mirror:packet', pkt); }, msg => { if (win) win.webContents.send('mirror:end', msg); }));
+h('mirror:stop', () => A.stopMirror());
+
+// ---------- 讀取手機檔案（手機上的 Surge 提供） ----------
+function req(url, method, code, body) {
+  return new Promise((ok, no) => {
+    const u = new URL(url);
+    const r = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: method || 'GET', headers: Object.assign({ 'X-Surge-Code': code || '' }, body ? { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) } : {}), timeout: 60000 }, res => {
+      const bufs = []; res.on('data', d => bufs.push(d)); res.on('end', () => { const t = Buffer.concat(bufs).toString('utf8'); if (res.statusCode === 401) no(new Error('配對碼不對')); else if (res.statusCode >= 400) no(new Error(t || ('連線錯誤 ' + res.statusCode))); else ok(t); });
+    });
+    r.on('timeout', () => r.destroy(new Error('連線逾時')));
+    r.on('error', e => no(new Error(e.code === 'ECONNREFUSED' ? '手機沒有開啟「讓電腦讀取這支手機」' : e.message)));
+    if (body) r.write(body); r.end();
+  });
+}
+h('phone:req', (url, method, code, body) => req(url, method, code, body));
+h('phone:download', (url, code, dest, name) => new Promise((ok, no) => {
+  const u = new URL(url); const t = F.unique(dest, name);
+  const r = http.get({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, headers: { 'X-Surge-Code': code } }, res => {
+    if (res.statusCode !== 200) { res.resume(); return no(new Error(res.statusCode === 401 ? '配對碼不對' : '下載失敗 ' + res.statusCode)); }
+    const total = +res.headers['content-length'] || 0; let got = 0;
+    const w = fs.createWriteStream(t);
+    res.on('data', d => { got += d.length; if (win) win.webContents.send('xfer:progress', { name, got, total }); });
+    res.pipe(w); w.on('finish', () => ok(t)); w.on('error', no);
+  });
+  r.on('error', no);
+}));
+h('phone:upload', (base, code, dir, file) => new Promise((ok, no) => {
+  const st = fs.statSync(file); const name = path.basename(file);
+  const u = new URL(base + '/api/upload?dir=' + encodeURIComponent(dir) + '&name=' + encodeURIComponent(name));
+  const r = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: 'POST', headers: { 'X-Surge-Code': code, 'Content-Type': 'application/octet-stream', 'Content-Length': st.size } }, res => {
+    const b = []; res.on('data', d => b.push(d)); res.on('end', () => res.statusCode === 200 ? ok(true) : no(new Error(Buffer.concat(b).toString() || '上傳失敗')));
+  });
+  r.on('error', no);
+  let sent = 0; const rs = fs.createReadStream(file);
+  rs.on('data', d => { sent += d.length; if (win) win.webContents.send('xfer:progress', { name, got: sent, total: st.size }); });
+  rs.pipe(r);
+}));
+h('phone:openRemote', async (url, code, name) => {
+  const dir = path.join(app.getPath('temp'), 'surge-open'); fs.mkdirSync(dir, { recursive: true });
+  const t = await new Promise((ok, no) => {
+    const u = new URL(url); const f = path.join(dir, name);
+    http.get({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, headers: { 'X-Surge-Code': code } }, res => { if (res.statusCode !== 200) { res.resume(); return no(new Error('開啟失敗')); } const w = fs.createWriteStream(f); res.pipe(w); w.on('finish', () => ok(f)); w.on('error', no); }).on('error', no);
+  });
+  const r = await shell.openPath(t); if (r) throw new Error(r); return true;
+});
+h('phone:discover', () => new Promise(ok => {
+  const dgram = require('dgram'); const s = dgram.createSocket('udp4'); const out = []; const seen = new Set();
+  s.on('message', (m, r) => { try { const o = JSON.parse(m.toString()); if (o.device === 'phone' && !seen.has(r.address)) { seen.add(r.address); o.ip = r.address; out.push(o); } } catch (e) {} });
+  s.bind(() => { s.setBroadcast(true); const q = Buffer.from('SURGE-DISCOVER');
+    const os = require('os'); const bc = new Set(['255.255.255.255']);
+    for (const l of Object.values(os.networkInterfaces())) for (const a of l || []) if (a.family === 'IPv4' && !a.internal) { const ip = a.address.split('.').map(Number), m = a.netmask.split('.').map(Number); bc.add(ip.map((x, i) => (x | (~m[i] & 255))).join('.')); }
+    for (const b of bc) s.send(q, 8689, b); });
+  setTimeout(() => { try { s.close(); } catch (e) {} ok(out); }, 1600);
+}));

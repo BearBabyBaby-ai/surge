@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' surge:; img-src 'self' surge: data: blob: http://127.0.0.1:* http://*; style-src 'self' surge: 'unsafe-inline'; font-src surge:; script-src 'self' surge:; connect-src 'self' surge:">
+<title>Surge</title>
+<link rel="stylesheet" href="shared/fonts/huninn.css">
+<link rel="stylesheet" href="shared/surge.css">
+<link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<span class="bub" style="left:40px;top:110px;width:22px;height:22px"></span>
+<span class="bub" style="left:70px;top:150px;width:12px;height:12px"></span>
+<span class="bub" style="right:60px;top:140px;width:18px;height:18px"></span>
+<span class="bub" style="left:30px;top:520px;width:16px;height:16px"></span>
+<span class="bub" style="right:40px;top:600px;width:14px;height:14px"></span>
+<img class="deco" src="shared/img/bear_big.png" alt="" aria-hidden="true" style="left:-30px;bottom:-20px;width:200px;opacity:.9">
+<img class="deco" src="shared/img/coral.png" alt="" aria-hidden="true" style="right:10px;bottom:10px;width:110px;opacity:.6">
+<img class="deco" src="shared/img/heart_beads.png" alt="" aria-hidden="true" style="right:60px;top:64px;width:180px;opacity:.4">
+<div id="app">
+  <header class="top glass">
+    <div class="brand"><img src="shared/img/logo.png" alt="Surge"><h1>Surge 電腦端</h1></div>
+    <nav class="tabs">
+      <button data-p="explorer">檔案總管</button>
+      <button data-p="analysis">檔案分析</button>
+      <button data-p="phone">手機</button>
+    </nav>
+    <div class="status" id="status"></div>
+  </header>
+  <main id="main">
+    <section class="pg" id="pg-explorer"></section>
+    <section class="pg" id="pg-analysis"></section>
+    <section class="pg" id="pg-phone"></section>
+  </main>
+  <div class="xfer glass hidden" id="xfer"><span class="pill k-g" id="xfer-dir"></span><span class="xn ell" id="xfer-name"></span><span class="xb"><span id="xfer-bar"></span></span><span class="xp" id="xfer-pct"></span></div>
+</div>
+<script src="shared/ui.js"></script>
+<script src="shared/explorer.js"></script>
+<script src="treemap.js"></script>
+<script src="mirror.js"></script>
+<script src="desktop.js"></script>
+</body>
+</html>

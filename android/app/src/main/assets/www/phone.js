@@ -1,0 +1,403 @@
+/* Surge 手機端畫面 */
+(function(){
+const U=window.SUI, X=window.SExplorer;
+const N=window.SurgeNative;
+const ROOT='/storage/emulated/0';
+const SHOT_DIR=ROOT+'/Pictures/Surge快速記錄';
+const $=s=>document.querySelector(s);
+const enc=encodeURIComponent;
+U.setBase(1000); // 和手機設定顯示的容量一致
+
+// ---------- 手機功能橋接 ----------
+let seq=0; const cbs={};
+window.__surgeCb=(id,ok,d)=>{const c=cbs[id];if(!c)return;delete cbs[id];ok?c.res(d):c.rej(new Error(d==null?'失敗':String(d)));};
+const evh={}; window.__surgeEvent=(ev,d)=>{(evh[ev]||[]).slice().forEach(f=>f(d));};
+function on(ev,f){(evh[ev]=evh[ev]||[]).push(f);return ()=>{evh[ev]=evh[ev].filter(x=>x!==f);};}
+function call(m,a){return new Promise((res,rej)=>{const id='c'+(++seq);cbs[id]={res,rej};N.call(id,m,JSON.stringify(a||{}));});}
+const isCancel=e=>e&&e.message==='cancel';
+
+// ---------- 畫面切換 ----------
+const main=$('#main'); let stack=[]; let tab='opt';
+function setHead(t,s){$('#title').textContent=t;const sb=$('#sub');sb.textContent=s||'';sb.classList.toggle('hidden',!s);}
+function push(scr){if(stack.length){const top=stack[stack.length-1];top.el.classList.add('hidden');if(top.pause)top.pause();}
+  const el=document.createElement('div');el.style.cssText='flex:1;min-height:0;display:flex;flex-direction:column';main.appendChild(el);
+  scr.el=el; stack.push(scr); setHead(scr.title,scr.sub); scr.mount(el,scr);}
+function pop(){if(stack.length<2)return false;const s=stack.pop();if(s.destroy)s.destroy();s.el.remove();const t=stack[stack.length-1];t.el.classList.remove('hidden');setHead(t.title,t.sub);if(t.resume)t.resume();return true;}
+function setSub(scr,s){scr.sub=s;if(stack[stack.length-1]===scr)setHead(scr.title,s);}
+function switchTab(t){tab=t;while(stack.length){const s=stack.pop();if(s.destroy)s.destroy();s.el.remove();}
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  push(t==='opt'?optScreen():filesScreen());}
+document.querySelectorAll('#nav button').forEach(b=>{b.querySelector('.ni').innerHTML=U.ic(b.dataset.tab==='opt'?'bolt':'fold','currentColor',20);b.addEventListener('click',()=>switchTab(b.dataset.tab));});
+window.surgeBack=function(){if(U.closeTop())return true;const top=stack[stack.length-1];if(top&&top.back&&top.back())return true;if(pop())return true;if(pickMode)return false;if(tab!=='opt'){switchTab('opt');return true;}return false;};
+on('resume',()=>{const top=stack[stack.length-1];if(top&&top.resume)top.resume();});
+
+function ring(pct,k,val,unit){const r=38,c=2*Math.PI*r,off=c*(1-Math.max(0,Math.min(1,pct)));
+  return '<svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="'+r+'" fill="none" stroke="var(--'+k+'-p)" stroke-width="10"/><circle cx="48" cy="48" r="'+r+'" fill="none" stroke="var(--'+k+'-t)" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+'" transform="rotate(-90 48 48)"/></svg><span style="color:var(--'+k+'-t)"><b>'+val+'</b>'+(unit?'<small>'+unit+'</small>':'')+'</span>';}
+function splitSize(b){const s=U.size(b);const i=s.lastIndexOf(' ');return [s.slice(0,i),s.slice(i+1)];}
+
+// ---------- 權限 ----------
+let perm={allFiles:false,usage:false};
+async function refreshPerm(){try{perm=await call('perm');}catch(e){}return perm;}
+function permCard(el,onGrant){
+  el.innerHTML='<div class="page"><div class="perm glass">'+U.bubble('fold','y',64,34)+'<h3 style="margin:0;font-size:18px">需要開啟「所有檔案存取權」</h3><p>Surge 要讀取、整理手機裡的檔案（顯示容量、各類檔案、刪除、搬移、改名），需要這個權限。按下後在設定裡打開 Surge 的開關，再按手機返回鍵回來。</p><button class="btn pri" style="width:100%" data-a="go">前往開啟</button></div></div>';
+  el.querySelector('[data-a="go"]').onclick=()=>call('reqAllFiles');
+  return async()=>{await refreshPerm();if(perm.allFiles)onGrant();};
+}
+
+// ---------- 來源：手機檔案 ----------
+function phoneSource(root,rootLabel,extra){
+  root=root||ROOT;
+  const s={
+    root, sep:'/',
+    list:p=>call('list',{path:p}),
+    search:(p,q)=>call('search',{path:p,q}),
+    parent:p=>p===root?null:X.parentOf(p,root,'/'),
+    crumbs:p=>X.crumbsOf(p,root,rootLabel||'內部儲存','/'),
+    thumb:e=>(e.type==='image'||e.type==='video')?'/thumb?path='+enc(e.path)+'&t='+(e.mtime||0):null,
+    can:{mkdir:true,copy:true,move:true,rename:true,delete:true},
+    mkdir:(d,n)=>call('mkdir',{dir:d,name:n}),
+    rename:(p,n)=>call('rename',{path:p,name:n}),
+    delete:ps=>call('delete',{paths:ps}),
+    copy:(ps,d)=>call('copy',{paths:ps,dest:d}),
+    move:(ps,d)=>call('move',{paths:ps,dest:d}),
+    open:e=>call('open',{path:e.path}).catch(er=>U.toast(er.message)),
+    actions:[]
+  };
+  if(root!==ROOT){s.destSource=phoneSource(ROOT);}
+  if(pickMode){s.actions=[{label:'選取',pri:true,need:'file',run:sel=>call('pickResult',{paths:sel.map(e=>e.path)})}];s.can={};}
+  else s.actions=[{label:'上傳',k:'o',need:'file',run:sel=>call('upload',{paths:sel.map(e=>e.path)}).catch(er=>U.toast(er.message))}];
+  return Object.assign(s,extra||{});
+}
+// 分類（圖片、影片…）：先依資料夾分組，可點進去或看全部
+function catSource(cat,label){
+  let data=null;
+  const load=async()=>{if(!data)data=await call('category',{cat});return data;};
+  const base=phoneSource(ROOT);
+  const inv=fn=>async(...a)=>{const r=await fn(...a);data=null;return r;};
+  const dirOf=p=>p.slice(0,p.lastIndexOf('/'));
+  const nameOf=p=>p.slice(p.lastIndexOf('/')+1)||p;
+  const s=Object.assign({},base,{
+    root:'',
+    list:async p=>{const all=await load();
+      if(p==='*')return all;
+      if(p!=='')return all.filter(e=>dirOf(e.path)===p);
+      const g={};all.forEach(e=>{const d=dirOf(e.path);const x=g[d]||(g[d]={name:nameOf(d),path:d,dir:true,count:0,size:0,mtime:0,type:'folder',loc:d.replace(ROOT,'內部儲存')});x.count++;x.size+=e.size;if(e.mtime>x.mtime)x.mtime=e.mtime;});
+      const albums=Object.values(g);
+      return [{name:'全部'+label,path:'*',dir:true,count:all.length,size:all.reduce((a,e)=>a+e.size,0),mtime:albums.reduce((a,e)=>Math.max(a,e.mtime),0),type:'folder'}].concat(albums);},
+    search:async(p,q)=>{const all=await load();q=q.toLowerCase();return all.filter(e=>e.name.toLowerCase().includes(q)&&(p===''||p==='*'||dirOf(e.path)===p));},
+    parent:p=>p===''?null:'',
+    crumbs:p=>{const c=[{label:label,path:''}];if(p==='*')c.push({label:'全部',path:'*'});else if(p)c.push({label:nameOf(p),path:p});return c;},
+    can:{mkdir:p=>p!==''&&p!=='*',copy:true,move:true,rename:true,delete:true},
+    destSource:base, destStart:p=>(p&&p!=='*')?p:ROOT,
+    mkdir:inv(base.mkdir),rename:inv(base.rename),delete:inv(base.delete),copy:inv(base.copy),move:inv(base.move)
+  });
+  if(pickMode)s.can={};
+  return s;
+}
+// 固定清單（大型檔案、重複檔案、暫存清單）
+function listSource(label,getList,opts){
+  let data=null; opts=opts||{};
+  const base=phoneSource(ROOT);
+  const inv=fn=>async(...a)=>{const r=await fn(...a);data=null;return r;};
+  return Object.assign({},base,{
+    root:'',
+    list:async()=>{if(!data)data=await getList();return data;},
+    search:null,
+    parent:()=>null, crumbs:()=>[{label,path:''}],
+    can:Object.assign({mkdir:false,copy:true,move:true,rename:true,delete:true},opts.can||{}),
+    destSource:base, destStart:()=>ROOT,
+    rename:inv(base.rename),delete:inv(base.delete),copy:base.copy,move:inv(base.move),
+    open:e=>{if(e.folder){openExplorer(e.name,'',phoneSource(e.path,e.name));return;}base.open(e);}
+  });
+}
+
+function explorerScreen(title,sub,src,opt){
+  opt=opt||{};
+  let ex;
+  return {title,sub,
+    mount:(el,scr)=>{el.innerHTML='<div class="page fixed"></div>';ex=new X.Explorer(el.firstChild,Object.assign({source:src,prefsKey:opt.prefsKey||'phone',defaultView:opt.view||'list',multi:opt.multi,pick:pickMode},opt));scr.ex=ex;if(opt.after)opt.after(ex);},
+    back:()=>ex&&ex.back(),
+    resume:()=>{if(ex&&opt.reloadOnResume)ex.refresh();},
+    destroy:()=>ex&&ex.destroy()};
+}
+function openExplorer(title,sub,src,opt){push(explorerScreen(title,sub,src,opt));}
+
+// ---------- 優化 ----------
+function optScreen(){
+  let el, scr, scan=null, big=null, dup=null, timer;
+  const s={title:'Surge',sub:'優化',
+    mount:(e,sc)=>{el=e;scr=sc;start();},
+    resume:()=>{refreshMem();if(!perm.allFiles)start();},
+    destroy:()=>clearInterval(timer)};
+  async function start(){
+    await refreshPerm();
+    if(!perm.allFiles){s.resume=permCard(el,()=>{s.resume=()=>refreshMem();start();});return;}
+    s.resume=()=>{refreshMem();loadScan();};
+    draw(); refreshMem(); loadScan(); loadBig();
+    clearInterval(timer); timer=setInterval(refreshMem,5000);
+  }
+  function draw(){
+    el.innerHTML='<div class="page">'+
+     '<div class="rings glass"><div class="ring" id="o-mem"></div><span class="vsep"></span><div class="ring" id="o-cache"></div></div>'+
+     '<div class="bigbtns"><button class="bigbtn a" data-a="boost"><span class="bi">'+U.ic('bolt','#0f6f5f',20)+'</span>一鍵加速</button><button class="bigbtn b" data-a="clean"><span class="bi">'+U.ic('trash','#b45a12',20)+'</span>清除暫存</button></div>'+
+     '<div class="card glass"><div class="ttl"><span>清除暫存項目</span><span class="pill k-g">保留登入帳號</span></div><div class="tiles2" id="o-tiles"></div>'+
+     '<span class="note">只清暫存檔，不動帳號登入資料與 App 設定。全部 App 暫存需連上電腦時清除。</span><div id="o-usage"></div></div>'+
+     '<div class="card glass"><span style="font-size:16px">大型與重複檔案</span>'+
+       '<button class="lrow" style="background:var(--p-l)" data-a="big">'+U.bubble('big','p',34,18)+'<span class="t1" id="o-big1">大型檔案｜超過 500 MB｜計算中…</span><span id="o-big2" style="font-size:14px;color:var(--p-t)"></span></button>'+
+       '<button class="lrow" style="background:var(--c-l)" data-a="dup">'+U.bubble('dup','c',34,18)+'<span class="t1" id="o-dup1">重複檔案｜內容相同｜計算中…</span><span id="o-dup2" style="font-size:14px;color:var(--c-t)"></span></button>'+
+       '<div class="grid3b"><button class="btn k-r" data-a="del" style="height:42px;font-size:15px">刪除</button><button class="btn k-y" data-a="edit" style="height:42px;font-size:15px">修改</button><button class="btn k-g" data-a="add" style="height:42px;font-size:15px">新增</button></div></div>'+
+    '</div>';
+    drawTiles();
+    el.querySelector('.page').addEventListener('click',onClick);
+  }
+  function drawTiles(){
+    const t=el.querySelector('#o-tiles'); if(!t)return;
+    const v=k=>scan?(k==='empty'?U.num(scan.empty)+' 個':(k==='appCache'&&scan.appCache<0?'需開權限':U.size(scan[k]))):'計算中…';
+    const items=[['appCache','App 暫存','o','broom'],['thumbs','縮圖快取','p','thumb'],['residual','移除 App 後殘留檔','c','left'],['empty','空資料夾','k','empty']];
+    t.innerHTML=items.map(x=>'<button class="ctile" style="background:var(--'+x[2]+'-l)" data-t="'+x[0]+'">'+U.bubble(x[3],x[2],38,20)+'<span class="tx"><span>'+x[1]+'</span><span style="color:var(--'+x[2]+'-t)">'+v(x[0])+'</span></span></button>').join('');
+    const cr=el.querySelector('#o-cache');
+    if(scan){const tot=scan.thumbs+scan.residual+scan.own+Math.max(0,scan.appCache);const [a,b]=splitSize(tot);cr.innerHTML='<div class="rv">'+ring(tot>0?1:0,'o',a,b)+'</div><span class="lab">可清除暫存</span><span class="sub2">'+(scan.appCache>=0?'共 '+U.num(scan.appCount)+' 個 App':'App 暫存未計入')+'</span>';}
+    else cr.innerHTML='<div class="rv">'+ring(0,'o','…','')+'</div><span class="lab">可清除暫存</span><span class="sub2">計算中</span>';
+    const ub=el.querySelector('#o-usage');
+    ub.innerHTML=(scan&&!scan.usage)?'<div class="banner">'+U.ic('broom','#8f5f10',18)+'<span style="flex:1">要計算各 App 暫存與大小，需開啟「使用情形存取權」</span><button class="btn pri" data-a="usage">開啟</button></div>':'';
+  }
+  async function refreshMem(){try{const m=await call('memory');const used=m.total-m.avail;const pct=used/m.total;const x=el.querySelector('#o-mem');if(x)x.innerHTML='<div class="rv">'+ring(pct,'g',Math.round(pct*100)+'%','')+'</div><span class="lab">記憶體使用</span><span class="sub2">'+U.size(used)+'／'+U.size(m.total)+'</span>';}catch(e){}}
+  async function loadScan(){try{scan=await call('cacheScan');}catch(e){scan=null;}drawTiles();}
+  async function loadBig(){
+    try{big=await call('bigFiles');const tot=big.reduce((a,e)=>a+e.size,0);const a=el.querySelector('#o-big1');if(a){a.textContent='大型檔案｜超過 500 MB｜'+U.num(big.length)+' 個';el.querySelector('#o-big2').textContent=U.size(tot);}}catch(e){}
+    try{dup=await call('dupFiles');let n=0,w=0;dup.forEach(g=>{n++;w+=g[0].size*(g.length-1);});const a=el.querySelector('#o-dup1');if(a){a.textContent='重複檔案｜內容相同｜'+U.num(n)+' 組';el.querySelector('#o-dup2').textContent=U.size(w);}}catch(e){}
+  }
+  function dupList(){const out=[];(dup||[]).forEach((g,i)=>g.forEach(e=>{e.note='第 '+(i+1)+' 組｜共 '+g.length+' 個相同';e.loc=e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存');out.push(e);}));return out;}
+  async function onClick(e){
+    const t=e.target.closest('[data-t]'); if(t){openTile(t.dataset.t);return;}
+    const a=e.target.closest('[data-a]'); if(!a)return;
+    const k=a.dataset.a;
+    if(k==='boost'){const done=U.busy('加速中…');try{const r=await call('boost');done();U.toast('已結束 '+U.num(r.apps)+' 個 App 的背景程式'+(r.freed>0?'，釋放 '+U.size(r.freed):''));refreshMem();}catch(er){done();U.toast(er.message);}}
+    else if(k==='clean'){
+      if(!scan){U.toast('還在計算暫存');return;}
+      const tot=scan.thumbs+scan.residual+scan.own;
+      const msg='縮圖快取 '+U.size(scan.thumbs)+'、移除 App 後殘留檔 '+U.size(scan.residual)+'（'+scan.residualCount+' 個資料夾）、空資料夾 '+U.num(scan.empty)+' 個、Surge 自己的暫存 '+U.size(scan.own)+'。帳號登入資料與 App 設定不會動。';
+      if(!await U.confirmBox('清除暫存 '+U.size(tot)+'？',msg,'清除'))return;
+      const done=U.busy('清除中…');try{const r=await call('cacheClean');done();U.toast('已清除 '+U.size(r.freed)+(r.empty?'，刪除 '+r.empty+' 個空資料夾':''));loadScan();}catch(er){done();U.toast(er.message);}
+    }
+    else if(k==='usage')call('reqUsage');
+    else if(k==='big'){if(!big){U.toast('還在計算');return;}openExplorer('大型檔案',U.num(big.length)+' 個',listSource('大型檔案',async()=>{big=await call('bigFiles');return big.map(e=>Object.assign(e,{loc:e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存')}));}),{view:'content',prefsKey:'big',after:x=>{x.pref.sort='size';x.pref.dir=-1;x.svLabels();x.render();}});}
+    else if(k==='dup'){if(!dup){U.toast('還在計算');return;}openExplorer('重複檔案',U.num(dup.length)+' 組',listSource('重複檔案',async()=>{dup=await call('dupFiles');return dupList();}),{view:'content',prefsKey:'dup',after:x=>{x.pref.sort='size';x.pref.dir=-1;x.svLabels();x.render();}});}
+    else if(k==='del')openExplorer('刪除檔案','內部儲存',phoneSource(ROOT),{multi:true});
+    else if(k==='edit')openExplorer('修改檔案','內部儲存',phoneSource(ROOT));
+    else if(k==='add')openExplorer('新增','內部儲存',phoneSource(ROOT),{after:x=>setTimeout(()=>x.actMkdir(),300)});
+  }
+  function openTile(t){
+    if(t==='appCache'){push(appsScreen('cache'));return;}
+    const lab={thumbs:'縮圖快取',residual:'移除 App 後殘留檔',empty:'空資料夾'}[t];
+    openExplorer(lab,'',listSource(lab,()=>call('cacheList',{kind:t})),{view:'content',prefsKey:'cache'});
+  }
+  return s;
+}
+
+// ---------- 檔案管理首頁 ----------
+const CATS=[['image','圖片','g','img'],['video','影片','o','vid'],['audio','音樂','p','mus'],['doc','文件','c','doc'],['apk','安裝檔','b','apk'],['zip','壓縮檔','l','zip'],['download','下載','r','dl'],['other','其他','k','oth'],['app','應用程式','y','app']];
+function filesScreen(){
+  let el, st=null, mode='phone';
+  const s={title:'Surge',sub:'檔案管理',
+    mount:e=>{el=e;start();},
+    resume:()=>{if(mode==='phone')load();}};
+  async function start(){
+    await refreshPerm();
+    if(!perm.allFiles){s.resume=permCard(el,()=>{s.resume=()=>{if(mode==='phone')load();};start();});return;}
+    draw();
+  }
+  function seg(){return '<div class="seg"><button data-m="phone" class="'+(mode==='phone'?'on':'')+'">手機</button><button data-m="pc" class="'+(mode==='pc'?'on':'')+'">電腦</button></div>';}
+  function draw(){
+    if(mode==='pc'){drawPc();return;}
+    el.innerHTML='<div class="page">'+
+     '<div class="card glass"><div class="cap"><div class="rv" id="f-ring"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px">'+seg()+
+     '<span class="kv"><span style="color:var(--ink2)">已用容量</span><span style="color:var(--o-t)" id="f-used">…</span></span>'+
+     '<span class="kv"><span style="color:var(--ink2)">剩餘容量</span><span style="color:var(--g-t)" id="f-free">…</span></span>'+
+     '<span class="kv" style="font-size:13px"><span class="mut">總容量</span><span class="mut" id="f-tot">…</span></span></div></div><div class="capbar" id="f-bar"></div></div>'+
+     '<div class="cats" id="f-cats"></div>'+
+     '<div class="quick"><button class="btn k-o" data-a="upload">'+U.ic('upload','currentColor',18)+'上傳</button><button class="btn k-p" data-a="qr">'+U.ic('qr','currentColor',18)+'QR Code</button><button class="btn k-c" data-a="shot">'+U.ic('cam','currentColor',18)+'快速拍照</button></div>'+
+     '<div class="card glass"><span style="font-size:16px">最近檔案｜7 天內</span><div id="f-rec" style="display:flex;flex-direction:column;gap:6px"><div class="ex-empty" style="padding:12px">讀取中…</div></div></div>'+
+    '</div>';
+    el.querySelector('.page').addEventListener('click',onClick);
+    paint(); load();
+  }
+  async function load(){
+    try{st=await call('storage');}catch(e){U.toast(e.message);return;} paint();
+    try{const rc=await call('recent');const r=el.querySelector('#f-rec');if(r){r.innerHTML=rc.length?rc.map((e,i)=>{const t=U.TYPE[e.type]||U.TYPE.other;return '<div class="rec" style="background:var(--'+t[1]+'-l)" data-r="'+i+'">'+U.bubble(t[0],t[1],32,17)+'<span class="tx"><span>'+U.esc(e.name)+'</span><span>'+U.dt(e.mtime)+'</span></span><span style="font-size:12px;color:var(--'+t[1]+'-t);white-space:nowrap">'+U.size(e.size)+'</span></div>';}).join(''):'<div class="ex-empty" style="padding:12px">7 天內沒有新檔案</div>';r._list=rc;}}catch(e){}
+  }
+  function paint(){
+    const ringEl=el.querySelector('#f-ring'); if(!ringEl)return;
+    const r=44,c=2*Math.PI*r; const pct=st?st.used/st.total:0;
+    ringEl.innerHTML='<svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="'+r+'" fill="none" stroke="#cdeee2" stroke-width="12"/><circle cx="52" cy="52" r="'+r+'" fill="none" stroke="#e8a317" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+(c*(1-pct)).toFixed(1)+'" transform="rotate(-90 52 52)"/></svg><span><span style="font-size:20px;color:#8f5f10">'+(st?Math.round(pct*100)+'%':'…')+'</span><span style="font-size:11px" class="mut">已使用</span></span>';
+    if(!st){el.querySelector('#f-cats').innerHTML=CATS.map(x=>catTile(x,null)).join('');return;}
+    el.querySelector('#f-used').textContent=U.size(st.used);el.querySelector('#f-free').textContent=U.size(st.free);el.querySelector('#f-tot').textContent=U.size(st.total);
+    el.querySelector('#f-cats').innerHTML=CATS.map(x=>catTile(x,st.cats[x[0]])).join('');
+    el.querySelector('#f-bar').innerHTML=['image','video','audio','doc','apk','zip','app','other'].map(k=>{const x=CATS.find(c=>c[0]===k);return '<span style="flex:'+Math.max(0,st.cats[k].size)+';background:var(--'+x[2]+'-t)"></span>';}).join('')+'<span style="flex:'+st.free+';background:rgba(255,255,255,.8)"></span>';
+  }
+  function catTile(x,c){
+    const cnt=!c?'…':c.count<0?'':(U.num(c.count)+' 個');
+    const sz=!c?'…':(x[0]==='app'&&!st.usage?'需開權限':U.size(c.size));
+    return '<div class="cat" style="background:var(--'+x[2]+'-l)" data-c="'+x[0]+'">'+U.bubble(x[3],x[2],30,16)+'<span class="cn" style="color:var(--'+x[2]+'-t)">'+x[1]+'</span><span class="cs">'+sz+'</span><span class="cc">'+cnt+'&nbsp;</span></div>';
+  }
+  async function onClick(e){
+    const m=e.target.closest('[data-m]'); if(m){mode=m.dataset.m;draw();return;}
+    const c=e.target.closest('[data-c]'); if(c){openCat(c.dataset.c);return;}
+    const r=e.target.closest('[data-r]'); if(r){const l=el.querySelector('#f-rec')._list;const it=l&&l[+r.dataset.r];if(it)call('open',{path:it.path}).catch(er=>U.toast(er.message));return;}
+    const a=e.target.closest('[data-a]'); if(!a)return;
+    if(a.dataset.a==='upload')openExplorer('上傳','選擇要上傳的檔案',phoneSource(ROOT),{multi:true});
+    else if(a.dataset.a==='qr')scanQR();
+    else if(a.dataset.a==='shot')quickShot();
+  }
+  function openCat(k){
+    const x=CATS.find(c=>c[0]===k);
+    const sub=st&&st.cats[k]&&st.cats[k].count>=0?U.num(st.cats[k].count)+' 個':'';
+    if(k==='app'){push(appsScreen('installed'));return;}
+    if(k==='download'){openExplorer('下載',sub,phoneSource(ROOT+'/Download','下載'),{prefsKey:'download'});return;}
+    if(k==='other'){openExplorer('內部儲存',st?U.size(st.used):'',phoneSource(ROOT),{prefsKey:'phone'});return;}
+    openExplorer(x[1],sub,catSource(k,x[1]),{prefsKey:'cat-'+k,view:(k==='image'||k==='video')?'lg':'list'});
+  }
+  function drawPc(){
+    el.innerHTML='<div class="page"><div class="card glass"><div style="display:flex;align-items:center;gap:10px">'+seg()+'</div></div><div id="pc-area" style="display:flex;flex-direction:column;gap:10px"></div></div>';
+    el.querySelector('.page').addEventListener('click',onClick);
+    pcPanel(el.querySelector('#pc-area'));
+  }
+  return s;
+}
+
+// ---------- 電腦連線 ----------
+let pcConn=null; // {base,code,name} 只放在記憶體
+function pcPanel(area){
+  area.innerHTML='<div class="card glass"><div class="ttl"><span>讓電腦讀取這支手機</span><button class="btn out" id="sv-tg" style="height:36px">讀取中…</button></div><div id="sv-info"></div></div>'+
+   '<div class="card glass"><div class="ttl"><span>讀取電腦檔案</span><button class="btn pri" id="pc-find" style="height:36px">'+U.ic('search','currentColor',16)+'搜尋電腦</button></div>'+
+   '<span class="note">電腦也要開著 Surge。同一個網路會自動找到；用 USB 連接時選「USB 連接的電腦」。</span><div id="pc-list" style="display:flex;flex-direction:column;gap:6px"></div>'+
+   '<button class="btn out" id="pc-ip">輸入電腦 IP</button></div>';
+  const tg=area.querySelector('#sv-tg'), info=area.querySelector('#sv-info');
+  async function showSv(i){
+    tg.textContent=i.on?'關閉':'開啟'; tg.className='btn '+(i.on?'k-r':'pri'); tg.style.height='36px';
+    info.innerHTML=i.on?'<span class="note" style="text-align:center">在電腦的 Surge 輸入這組配對碼</span><div class="code">'+i.code+'</div><span class="note" style="text-align:center">同網路：'+(i.ip||'未連上 Wi-Fi')+(i.ip?':'+i.port:'')+'｜USB 連接也要開啟</span>':'<span class="note">開啟後電腦可以讀取、整理這支手機的檔案，關掉就停止。</span>';
+  }
+  call('serverInfo').then(showSv);
+  tg.onclick=async()=>{const i=await call('serverInfo');showSv(await call(i.on?'serverStop':'serverStart').then(()=>call('serverInfo')));};
+  const list=area.querySelector('#pc-list');
+  async function find(){
+    list.innerHTML='<div class="ex-empty" style="padding:10px">搜尋中…</div>';
+    let pcs=[];try{pcs=await call('pcDiscover');}catch(e){}
+    const rows=pcs.map(p=>({name:p.name||'電腦',base:'http://'+p.ip+':'+(p.port||8688),sub:p.ip})).concat([{name:'USB 連接的電腦',base:'http://127.0.0.1:8688',sub:'用 USB 線連接'}]);
+    list.innerHTML=rows.map((r,i)=>'<div class="pcrow" data-i="'+i+'">'+U.bubble(r.sub==='用 USB 線連接'?'usb':'pc','b',36,19)+'<span style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="ell" style="font-size:14px">'+U.esc(r.name)+'</span><span class="mut" style="font-size:12px">'+U.esc(r.sub)+'</span></span><span class="pill k-b">連線</span></div>').join('');
+    list.onclick=e=>{const r=e.target.closest('[data-i]');if(r)connect(rows[+r.dataset.i]);};
+  }
+  area.querySelector('#pc-find').onclick=find;
+  area.querySelector('#pc-ip').onclick=async()=>{const ip=await U.prompt('輸入電腦 IP（電腦 Surge 畫面上有）','','連線');if(ip&&ip.trim()){const v=ip.trim();connect({name:v,base:'http://'+(v.includes(':')?v:v+':8688'),sub:v});}};
+  find();
+}
+async function connect(r){
+  const code=await U.prompt('輸入電腦上顯示的配對碼','','連線'); if(code==null)return;
+  const done=U.busy('連線中…');
+  try{const info=JSON.parse(await call('pcRequest',{url:r.base+'/api/info',code:code.trim()}));done();
+    pcConn={base:r.base,code:code.trim(),name:info.name||r.name};
+    openExplorer('電腦檔案',pcConn.name+' 連線中',pcSource(info),{prefsKey:'pc'});
+  }catch(e){done();U.toast(e.message==='配對碼不對'?'配對碼不對':'連不上這台電腦：'+e.message);}
+}
+function pcSource(info){
+  const c=pcConn;
+  const src=X.remoteSource({title:'電腦',base:c.base,root:info.root||'',rootLabel:info.rootLabel||'電腦',sep:info.sep||'\\',
+    req:(url,method,body)=>call('pcRequest',{url,method,body:body||'',code:c.code}),
+    thumbUrl:p=>c.base+'/api/thumb?path='+enc(p)+'&code='+enc(c.code),
+    isVirtual:p=>p===(info.root||''),
+    open:async e=>{const done=U.busy('開啟中…');try{const lp=await call('pcDownload',{url:c.base+'/api/file?path='+enc(e.path),name:e.name,code:c.code,dir:'cache'});done();await call('open',{path:lp});}catch(er){done();U.toast(er.message);}},
+    actions:[{label:'存到手機',pri:true,need:'file',run:async sel=>{
+      const dest=await X.pickFolder(phoneSource(ROOT),ROOT+'/Download','存到手機');if(dest==null)return;
+      const done=U.busy('下載中…');let n=0;
+      try{for(const e of sel){await call('pcDownload',{url:c.base+'/api/file?path='+enc(e.path),name:e.name,code:c.code,dir:dest});n++;}done();U.toast('已存 '+n+' 個檔案到手機');}catch(er){done();U.toast(er.message);}}}]});
+  return src;
+}
+
+// ---------- 應用程式 ----------
+function appsScreen(sortKey){
+  let el, data=null, sort=sortKey==='cache'?'cache':'installed', multi=false, sel=new Set(), queue=[];
+  const SORT=[['installed','安裝日期'],['name','名稱'],['size','大小'],['cache','暫存']];
+  const s={title:'應用程式',sub:'',
+    mount:e=>{el=e;load();},
+    resume:()=>{if(queue.length){const p=queue.shift();call('uninstall',{pkg:p});return;}load();},
+    back:()=>{if(multi){multi=false;sel.clear();draw();return true;}return false;}};
+  async function load(){try{data=await call('apps');}catch(e){U.toast(e.message);return;}const list=data.list.filter(a=>!a.self);setSub(s,U.num(list.length)+' 個');draw();}
+  function sorted(){const l=data.list.filter(a=>!a.self);const col=new Intl.Collator('zh-Hant');
+    return l.sort((a,b)=>sort==='name'?col.compare(a.name,b.name):sort==='size'?b.size-a.size:sort==='cache'?b.cache-a.cache:b.installed-a.installed);}
+  function draw(){
+    if(!data){el.innerHTML='<div class="page"><div class="ex-empty">讀取中…</div></div>';return;}
+    const l=sorted(); const tot=l.reduce((a,x)=>a+x.size,0), cache=l.reduce((a,x)=>a+Math.max(0,x.cache),0);
+    const stat=(ic,k,lab,v)=>'<div class="stat">'+U.bubble(ic,k,36,19)+'<span class="tx"><span>'+lab+'</span><span style="color:var(--'+k+'-t)">'+v+'</span></span></div>';
+    const tags=a=>'<span class="k-y">總計 '+U.size(a.size)+'</span>'+(a.cache>=0?'<span style="background:#fdf1e0;color:#b45a12">暫存 '+U.size(a.cache)+'</span>':'');
+    el.innerHTML='<div class="page">'+
+      '<div class="glass" style="border-radius:24px;padding:10px 14px;display:flex;gap:10px">'+stat('app','y','佔用空間',data.usage?U.size(tot):'需開權限')+stat('broom','o','App 暫存',data.usage?U.size(cache):'需開權限')+'</div>'+
+      (data.usage?'':'<div class="banner">'+U.ic('broom','#8f5f10',18)+'<span style="flex:1">開啟「使用情形存取權」才能算出各 App 大小與暫存</span><button class="btn pri" data-a="usage">開啟</button></div>')+
+      '<div style="display:flex;gap:8px;align-items:center"><button class="btn out" data-a="sort" style="height:38px;flex:1;min-width:0">'+U.ic('sort','#0f6f5f',18)+'<span class="ell">排序：'+SORT.find(x=>x[0]===sort)[1]+(sort==='name'?' ↑':' ↓')+' ▾</span></button><button class="btn out'+(multi?' on':'')+'" data-a="multi" style="height:38px;width:64px">多選</button></div>'+
+      (multi?'<div class="ex-batch"><span>已選 '+sel.size+' 個</span><button data-a="all">全選</button><button data-a="cancel">取消多選</button></div>':'<span class="note">按卡片進入 App 資訊頁可清除該 App 暫存；按「移除」後由手機確認。</span>')+
+      l.map(a=>'<div class="appcard glass'+(sel.has(a.pkg)?' sel':'')+'" data-p="'+U.esc(a.pkg)+'">'+(multi?'<span class="chk" style="'+(sel.has(a.pkg)?'background:var(--teal);border-color:var(--teal)':'')+'">'+(sel.has(a.pkg)?U.ic('check','#FFFFFF',14,3):'')+'</span>':'')+'<img loading="lazy" src="/icon?pkg='+enc(a.pkg)+'" alt=""><span class="tx"><span class="an">'+U.esc(a.name)+'</span><span class="mut" style="font-size:11px">安裝 '+U.dt(a.installed)+'</span><span class="tags">'+tags(a)+'</span></span>'+(multi?'':'<button class="btn k-r" data-u="'+U.esc(a.pkg)+'" style="height:40px;width:64px;flex-shrink:0">移除</button>')+'</div>').join('')+
+      (multi?'<div style="position:sticky;bottom:0;padding:8px;border-radius:24px" class="glass"><button class="btn k-r" data-a="batchu" style="width:100%"'+(sel.size?'':' disabled')+'>移除已選的 '+sel.size+' 個 App</button></div>':'')+
+    '</div>';
+    el.querySelector('.page').onclick=onClick;
+  }
+  function onClick(e){
+    const u=e.target.closest('[data-u]'); if(u){e.stopPropagation();call('uninstall',{pkg:u.dataset.u});return;}
+    const a=e.target.closest('[data-a]');
+    if(a){const k=a.dataset.a;
+      if(k==='usage')call('reqUsage');
+      else if(k==='multi'){multi=!multi;sel.clear();draw();}
+      else if(k==='cancel'){multi=false;sel.clear();draw();}
+      else if(k==='all'){const l=sorted();if(sel.size===l.length)sel.clear();else l.forEach(x=>sel.add(x.pkg));draw();}
+      else if(k==='batchu'){queue=[...sel];multi=false;sel.clear();const p=queue.shift();if(p)call('uninstall',{pkg:p});}
+      else if(k==='sort'){const sh=U.sheet('<h3>'+U.ic('sort','#0f6f5f',20)+'排序</h3><div class="grid4">'+SORT.map(x=>'<button class="opt'+(x[0]===sort?' on':'')+'" data-s="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>');
+        sh.node.onclick=ev=>{const b=ev.target.closest('[data-s]');if(b){sort=b.dataset.s;sh.close();draw();}};}
+      return;}
+    const c=e.target.closest('[data-p]'); if(!c)return;
+    if(multi){const p=c.dataset.p;sel.has(p)?sel.delete(p):sel.add(p);draw();return;}
+    call('appSettings',{pkg:c.dataset.p});
+  }
+  return s;
+}
+
+// ---------- QR Code ----------
+async function scanQR(){
+  let r; try{r=await call('scanQR');}catch(e){if(!isCancel(e))U.toast('無法掃描：'+e.message);return;}
+  const url=r.url||(/^https?:\/\//i.test(r.text)?r.text:'');
+  const sh=U.sheet('<h3>'+U.ic('qr','#5f3dc4',20)+'掃描結果</h3><div class="qrbox">'+U.esc(r.text)+'</div><div class="grid3"><button class="btn k-c" data-a="copy">複製</button>'+(url?'<button class="btn k-g" data-a="open">開啟連結</button>':'<span></span>')+'<button class="btn k-p" data-a="again">再掃一次</button></div>');
+  sh.node.onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;
+    if(a.dataset.a==='copy'){call('copyText',{text:r.text});U.toast('已複製');}
+    else if(a.dataset.a==='open'){location.href=url;}
+    else if(a.dataset.a==='again'){sh.close();scanQR();}};
+}
+
+// ---------- 快速拍照記錄 ----------
+function recordsSource(){
+  const base=phoneSource(SHOT_DIR,'快速拍照記錄');
+  const s=Object.assign({},base,{
+    list:p=>p===SHOT_DIR?call('records'):base.list(p),
+    delete:async ps=>{const all=[];ps.forEach(p=>{all.push(p);all.push(p.replace(/\.[^./]+$/,'.txt'));});return call('delete',{paths:all.filter((x,i)=>all.indexOf(x)===i)}).catch(async()=>{for(const p of ps){await call('delete',{paths:[p]});try{await call('delete',{paths:[p.replace(/\.[^./]+$/,'.txt')]});}catch(e){}}});},
+    actions:[{label:'拍照',pri:true,need:'none',run:(sel,ex)=>quickShot(ex)},{label:'備註',k:'b',need:'one',run:async(sel,ex)=>{const n=await U.prompt('備註',sel[0].note||'','儲存',true);if(n==null)return;await call('saveNote',{path:sel[0].path,text:n});ex.refresh();}}].concat(base.actions)
+  });
+  return s;
+}
+async function quickShot(ex){
+  let f; try{f=await call('shot');}catch(e){if(!isCancel(e))U.toast(e.message);return;}
+  const n=await U.prompt('替這張照片加備註（可不填）','','儲存',true);
+  if(n&&n.trim())await call('saveNote',{path:f.path,text:n.trim()});
+  U.toast('已存到 圖片 › Surge快速記錄');
+  if(ex){ex.refresh();return;}
+  openExplorer('快速拍照記錄','',recordsSource(),{prefsKey:'records',view:'content'});
+}
+
+// ---------- 啟動 ----------
+let pickMode=false;
+async function boot(){
+  let li={};try{li=JSON.parse(N.launchInfo());}catch(e){}
+  pickMode=!!li.pick;
+  if(pickMode){$('#nav').classList.add('hidden');await refreshPerm();
+    stack=[];push(perm.allFiles?explorerScreen('選擇檔案','',phoneSource(ROOT),{}):{title:'Surge',sub:'',mount:(el,scr)=>{scr.resume=permCard(el,()=>location.reload());}});return;}
+  switchTab(li.path?'files':'opt');
+  if(li.path)openExplorer('檔案管理','',phoneSource(ROOT),{path:li.path});
+}
+on('launch',d=>{if(d&&d.path){if(tab!=='files')switchTab('files');openExplorer('檔案管理','',phoneSource(ROOT),{path:d.path});}});
+boot();
+})();
