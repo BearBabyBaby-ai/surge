@@ -135,18 +135,18 @@ function initAnalysis(){
   const pg=$('#pg-analysis');
   pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0"><div class="panel glass" style="flex:1;min-width:0">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('chart','p',34,18)+'檔案分析</h2><span class="hint">方塊越大代表佔用越多空間；點資料夾往下看，右鍵看更多功能，Ctrl＋點可多選</span></div>'+
-    '<div class="an-tools" id="an-tools"></div><div class="an-prog hidden" id="an-prog"><span class="bar"><i></i></span><span id="an-pt"></span><button class="btn k-r" id="an-stop" style="height:34px">停止</button></div>'+
+    '<div class="an-tools" id="an-tools"></div><div class="an-cloud hidden" id="an-cloud"></div><div class="an-prog hidden" id="an-prog"><span class="bar"><i></i></span><span id="an-pt"></span><button class="btn k-r" id="an-stop" style="height:34px">停止</button></div>'+
     '<div class="ex-path"><button class="ex-up" id="an-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="an-crumbs"></div><button class="btn out an-multi" id="an-multi" aria-pressed="false">多選</button></div>'+
-    '<div class="tm" id="tm"><canvas></canvas><div class="tip hidden"></div><div class="ex-empty" id="tm-empty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">選一個磁碟、資料夾或 Google 雲端硬碟開始分析</div></div></div>'+
+    '<div class="tm" id="tm"><canvas></canvas><div class="tip hidden"></div><div class="ex-empty" id="tm-empty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">選一個磁碟、雲端硬碟或資料夾開始分析</div></div></div>'+
     '<div class="an-side"><div class="panel glass"><h2>'+U.bubble('oth','k',30,16)+'各類檔案</h2><div id="an-cats"></div></div><div class="panel glass" style="flex:1;min-height:0;overflow:auto"><h2>'+U.bubble('search','c',30,16)+'選取項目</h2><div class="selinfo" id="an-sel"><span class="mut">點方塊圖上的檔案或資料夾</span></div></div></div></div>';
   api.fs_root().then(root=>{
     const t=$('#an-tools');
     t.innerHTML=root.filter(e=>e.drive).map(e=>'<button class="btn k-c" data-p="'+U.esc(e.path)+'">'+U.ic('big','currentColor',16)+U.esc(e.name)+'</button>').join('')+
+      '<button class="btn k-c" data-a="cloud">'+U.ic('upload','currentColor',16)+'雲端硬碟</button>'+
       root.filter(e=>e.quick).map(e=>'<button class="btn k-y" data-p="'+U.esc(e.path)+'">'+U.ic('fold','currentColor',16)+U.esc(e.name)+'</button>').join('')+
-      '<button class="btn pri" data-a="pick">'+U.ic('plus','currentColor',16)+'選擇資料夾</button>'+
-      '<button class="btn k-p" data-a="cloud">'+U.ic('upload','currentColor',16)+'Google 雲端硬碟</button>';
+      '<button class="btn pri" data-a="pick">'+U.ic('plus','currentColor',16)+'選擇資料夾</button>';
     t.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
-      if(b.dataset.a==='cloud'){startCloud();return;}
+      if(b.dataset.a==='cloud'){showCloudRoot();return;}
       let p=b.dataset.p;if(b.dataset.a==='pick')p=await api.fs_pickDir();if(p)startScan(p);};
   });
   $('#an-stop').onclick=()=>{api.scan_stop();scanning=false;$('#an-prog').classList.add('hidden');U.toast('已停止');};
@@ -175,21 +175,40 @@ function resetAn(){anNode=null;hits=[];anSel=null;anPick.clear();
   $('#tm-empty').classList.remove('hidden');const c=$('#tm canvas');c.getContext('2d').clearRect(0,0,c.width,c.height);
   $('#an-cats').innerHTML='';$('#an-sel').innerHTML='<span class="mut">點方塊圖上的檔案或資料夾</span>';}
 function startScan(p){
+  $('#an-cloud').classList.add('hidden');document.querySelectorAll('#an-cloud .on').forEach(x=>x.classList.remove('on'));
   anMode='local'; scanning=true; anRoot=p; anPath=p; resetAn();
   $('#an-prog').classList.remove('hidden'); $('#an-pt').textContent='掃描中…'; $('#tm-empty').textContent='掃描中，請稍候…';
   renderAnCrumbs(); api.scan_start(p);
 }
-async function startCloud(){
+/** 登入後先列出「我的雲端硬碟」根目錄的資料夾和檔案，選好再分析 */
+async function showCloudRoot(){
   if(!await GD.ensure())return;
   renderSide();
-  api.scan_stop(); anMode='cloud'; anRoot='root'; anPath='root'; cloud=null; cloudIdx={}; resetAn();
+  const row=$('#an-cloud');row.classList.remove('hidden');
+  row.innerHTML='<span class="mut">讀取我的雲端硬碟…</span>';
+  let es;try{es=await GD.list('root');}catch(er){row.innerHTML='<span class="mut">'+U.esc(er.message)+'</span>';return;}
+  const col=new Intl.Collator('zh-Hant',{numeric:true});
+  const ds=es.filter(e=>e.dir).sort((a,b)=>col.compare(a.name,b.name)), fs=es.filter(e=>!e.dir).sort((a,b)=>col.compare(a.name,b.name));
+  row.innerHTML='<div class="cr-head">'+U.ic('upload','#5f3dc4',16)+'<span>我的雲端硬碟（'+U.esc((GD.user()||{}).email||'')+'）｜資料夾 '+ds.length+' 個、檔案 '+fs.length+' 個</span><span class="mut">點資料夾分析那個資料夾</span></div>'+
+    '<div class="cr-list"><button class="btn k-p" data-all="1">'+U.ic('chart','currentColor',16)+'整個雲端硬碟</button>'+
+    ds.map(e=>'<button class="btn k-y" data-id="'+U.esc(e.id)+'" data-n="'+U.esc(e.name)+'">'+U.ic('fold','currentColor',16)+'<span class="ell">'+U.esc(e.name)+'</span></button>').join('')+
+    fs.map((e,i)=>{const t=U.TYPE[e.type]||U.TYPE.other;return '<button class="btn out cr-f" data-f="'+i+'">'+U.bubble(t[0],t[1],20,11)+'<span class="ell">'+U.esc(e.name)+'</span><span class="mut">'+U.size(e.size)+'</span></button>';}).join('')+'</div>';
+  row.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.f!=null){const it=fs[+b.dataset.f];anMode='cloud';anPick.clear();selectItem(Object.assign({},it,{path:'root/'+it.id}));return;}
+    row.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+    if(b.dataset.all)startCloud(null);else startCloud(b.dataset.id,b.dataset.n);};
+}
+async function startCloud(id,name){
+  api.scan_stop(); anMode='cloud'; cloud=null; cloudIdx={};
+  anRoot=id?'root/'+id:'root'; anPath=anRoot; resetAn();
   $('#an-prog').classList.remove('hidden'); $('#an-pt').textContent='讀取雲端硬碟…'; $('#tm-empty').textContent='讀取 Google 雲端硬碟中，請稍候…';
   $('#an-stop').classList.add('hidden'); renderAnCrumbs();
   try{
-    cloud=await GD.tree(n=>{$('#an-pt').textContent='已讀取 '+U.num(n)+' 個項目';});
+    const prog=n=>{$('#an-pt').textContent='已讀取 '+U.num(n)+' 個項目';};
+    cloud=id?await GD.treeOf(id,name,prog):await GD.tree(prog);
     const idx=n=>{cloudIdx[n.path]=n;(n.children||[]).forEach(idx);};idx(cloud.root);
     $('#an-prog').classList.add('hidden');$('#an-stop').classList.remove('hidden');
-    renderCats({cats:cloud.cats,bytes:cloud.bytes,files:cloud.files});openNode('root');
+    renderCats({cats:cloud.cats,bytes:cloud.bytes,files:cloud.files});openNode(anRoot);
     U.toast('分析完成：'+U.num(cloud.files)+' 個檔案，'+U.size(cloud.bytes));
   }catch(er){$('#an-prog').classList.add('hidden');$('#an-stop').classList.remove('hidden');$('#tm-empty').textContent='讀取失敗';U.toast('讀取雲端硬碟失敗：'+er.message);}
 }
@@ -216,7 +235,7 @@ function redraw(){const cv=$('#tm canvas');hits=TM.draw(cv,anNode,U.size);
 }
 function renderAnCrumbs(){
   const cr=$('#an-crumbs');
-  const cs=anMode==='cloud'?GD.source().crumbs(anPath||'root'):X.crumbsOf(anPath||'',anRoot||'',anRoot?(anRoot.split(/[\\/]/).filter(Boolean).pop()||anRoot):'—',SEP);
+  const cs=anMode==='cloud'?GD.source().crumbs(anPath||'root').filter(c=>c.path.length>=(anRoot||'root').length):X.crumbsOf(anPath||'',anRoot||'',anRoot?(anRoot.split(/[\\/]/).filter(Boolean).pop()||anRoot):'—',SEP);
   cr.innerHTML=cs.map((c,i)=>(i?'<i>›</i>':'')+'<a data-p="'+U.esc(c.path)+'">'+U.esc(c.label)+'</a>').join('');$('#an-up').disabled=!anPath||anPath===anRoot;}
 function openItem(it){if(anMode==='cloud'){if(it.link)api.gd_open(it.link).catch(er=>U.toast(er.message));}else api.fs_open(it.path).catch(er=>U.toast(er.message));}
 function revealItem(it){show('explorer');const par=it.dir?it.path:X.parentOf(it.path,'',SEP);if(exSrcKind!=='local')setExplorer('local',par);else ex.go(par);}
@@ -252,7 +271,7 @@ async function runAn(k,items){
     const msg=real.length===1?real[0].name:'共 '+real.length+' 個項目';
     if(!await U.confirmBox('確定刪除？',msg+(anMode==='cloud'?'（移到雲端硬碟的垃圾桶）':'（移到資源回收筒）'),'刪除',true))return;
     const done=U.busy('刪除中…');
-    try{if(anMode==='cloud'){await GD.trash(real.map(i=>i.path));done();U.toast('已移到雲端硬碟的垃圾桶，重新分析');anPick.clear();startCloud();}
+    try{if(anMode==='cloud'){await GD.trash(real.map(i=>i.path));done();U.toast('已移到雲端硬碟的垃圾桶，重新分析');anPick.clear();const rid=anRoot==='root'?null:anRoot.split('/').pop();startCloud(rid,rid?GD.source().crumbs(anRoot).pop().label:null);}
       else{await api.fs_delete(real.map(i=>i.path));done();U.toast('已刪除，重新分析這個資料夾');anPick.clear();startScan(anRoot);}}
     catch(er){done();U.toast(er.message);}}
 }

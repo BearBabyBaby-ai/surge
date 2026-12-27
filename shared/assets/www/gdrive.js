@@ -88,6 +88,24 @@ const GD={
     const bytes=top.size, files=top.count;
     return {root:top,cats,bytes,files};
   },
+  /** 只分析某個雲端資料夾（一層層讀下去） */
+  async treeOf(id,name,onProgress){
+    const top={name,id,dir:true,size:0,count:0,children:[],path:'root/'+id};names[id]=name;
+    const cats={image:{size:0,count:0},video:{size:0,count:0},audio:{size:0,count:0},doc:{size:0,count:0},apk:{size:0,count:0},zip:{size:0,count:0},other:{size:0,count:0}};
+    let queue=[top], seen=0;
+    while(queue.length){
+      const batch=queue.splice(0,6);
+      const res=await Promise.all(batch.map(n=>pages("'"+n.id+"' in parents and trashed=false",'id,name,mimeType,size,quotaBytesUsed,modifiedTime,webViewLink')));
+      batch.forEach((n,i)=>res[i].forEach(f=>{const dir=f.mimeType===FOLDER;names[f.id]=f.name;meta[f.id]=f;
+        const k={name:f.name,id:f.id,dir,gdoc:!dir&&/^application\/vnd\.google-apps\./.test(f.mimeType),type:dir?undefined:typeOf(f.mimeType,f.name),size:dir?0:sizeOf(f),count:dir?0:1,mtime:f.modifiedTime?Date.parse(f.modifiedTime):0,link:f.webViewLink,children:dir?[]:undefined,path:n.path+'/'+f.id};
+        n.children.push(k); if(dir)queue.push(k); else {cats[k.type].size+=k.size;cats[k.type].count++;}
+        seen++;}));
+      if(onProgress)onProgress(seen);
+    }
+    const fill=n=>{if(!n.dir)return n.size;let s=0,c=0;n.children.forEach(k=>{s+=fill(k);c+=k.dir?k.count:1;});n.size=s;n.count=c;return s;};
+    fill(top);
+    return {root:top,cats,bytes:top.size,files:top.count};
+  },
   /** 檔案總管與選資料夾用的來源；路徑是 root/資料夾id/資料夾id… */
   source(o){o=o||{};
     return {
