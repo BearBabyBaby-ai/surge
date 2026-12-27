@@ -1,16 +1,14 @@
 package io.github.bearbabybaby_ai.surge;
 
-import android.accounts.Account;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.net.Uri;
 
+import com.google.android.gms.auth.GoogleAuthUtil;
 import com.google.android.gms.auth.api.identity.AuthorizationClient;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
-import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
-import com.google.android.gms.auth.api.identity.RevokeAccessRequest;
 import com.google.android.gms.common.api.Scope;
 import com.google.android.gms.tasks.Tasks;
 
@@ -86,10 +84,17 @@ public class GDrive {
     }
 
     void logout() throws Exception {
-        try { if (token != null) Tasks.await(client().clearToken(ClearTokenRequest.builder().setToken(token).build()), 30, TimeUnit.SECONDS); } catch (Exception ignored) { }
-        try {
-            if (email != null) Tasks.await(client().revokeAccess(RevokeAccessRequest.builder().setAccount(new Account(email, "com.google")).setScopes(Collections.singletonList(new Scope(SCOPE))).build()), 30, TimeUnit.SECONDS);
-        } catch (Exception ignored) { }
+        String t = token;
+        // 撤銷這支手機上 Surge 的雲端硬碟授權，再清掉系統暫存的權杖
+        if (t != null) {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL("https://oauth2.googleapis.com/revoke?token=" + Uri.encode(t)).openConnection();
+                c.setRequestMethod("POST"); c.setDoOutput(true); c.setFixedLengthStreamingMode(0);
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                c.getOutputStream().close(); c.getResponseCode(); c.disconnect();
+            } catch (Exception ignored) { }
+            try { GoogleAuthUtil.clearToken(act, t); } catch (Exception ignored) { }
+        }
         token = null; email = null;
     }
 
@@ -139,7 +144,7 @@ public class GDrive {
 
     void refreshToken() throws Exception {
         String old = token; token = null;
-        try { if (old != null) Tasks.await(client().clearToken(ClearTokenRequest.builder().setToken(old).build()), 30, TimeUnit.SECONDS); } catch (Exception ignored) { }
+        try { if (old != null) GoogleAuthUtil.clearToken(act, old); } catch (Exception ignored) { }
         if (silent() == null) throw new Exception("Google 登入已失效，請重新登入");
     }
 
