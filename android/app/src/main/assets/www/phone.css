@@ -62,3 +62,23 @@
 .pcrow{display:flex;align-items:center;gap:10px;border-radius:16px;padding:8px 10px;background:var(--b-l);cursor:pointer}
 .qrbox{background:#fff;border-radius:16px;padding:12px;font-size:15px;word-break:break-all;line-height:1.6;max-height:40vh;overflow:auto;user-select:text}
 .shotimg{width:100%;max-height:50vh;object-fit:contain;border-radius:16px;background:#fff}
+/* 檔案清單：上方收成兩列、下方只留按得了的鈕，中間留給檔案 */
+.hdr{height:56px}
+.hdr img.logo{width:42px;height:42px}
+.ex{gap:6px}
+.ex-top{gap:6px}
+.ex-sv .btn{height:36px}
+.ex-up{width:36px;height:36px}
+.ex-crumbs{height:36px}
+.ex-path .ex-search{display:none;flex:1;min-width:0;height:36px}
+.ex-sbtn{width:36px;height:36px;flex-shrink:0;border:0;border-radius:50%;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(120,95,60,.12)}
+.ex.sopen .ex-path .ex-search{display:flex}
+.ex.sopen .ex-crumbs{display:none}
+.ex-acts{padding:6px;gap:6px}
+.ex-acts .btn{height:38px}
+#nav{height:52px;margin:6px 16px 10px}
+.g.lg .it.dir .thumb{aspect-ratio:2/1}
+.g.xl .it.dir .thumb{aspect-ratio:5/2}
+.g .it .meta{flex-wrap:nowrap;white-space:nowrap}
+.g .it .meta span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.g .it .meta span+span{flex-shrink:0}

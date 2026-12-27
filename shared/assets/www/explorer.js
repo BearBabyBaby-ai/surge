@@ -20,15 +20,21 @@ Explorer.prototype.build=function(){
   ex.innerHTML='<div class="ex-top">'+
     '<div class="ex-sv"><button class="btn out sort" data-a="sortv"></button><button class="btn out view" data-a="sortv2"></button><button class="btn out multi" data-a="multi" aria-pressed="false">多選</button></div>'+
     '<div class="ex-batch hidden"><span></span><button data-a="all">全選</button><button data-a="cancel">取消多選</button></div>'+
+    (o.desktop?
     '<div class="ex-path"><button class="ex-up" data-a="up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs"></div></div>'+
+    '<label class="ex-search">'+U.ic('search','#7d6b5f',18)+'<input type="search" placeholder="搜尋這裡的檔案" aria-label="搜尋這裡的檔案" enterkeyhint="search"></label>'
+    :
+    '<div class="ex-path"><button class="ex-up" data-a="up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs"></div>'+
     '<label class="ex-search">'+U.ic('search','#7d6b5f',18)+'<input type="search" placeholder="搜尋這裡的檔案" aria-label="搜尋這裡的檔案" enterkeyhint="search"></label>'+
+    '<button class="ex-sbtn" data-a="sfind" aria-label="搜尋這裡的檔案">'+U.ic('search','#5e4a3e',20)+'</button></div>')+
   '</div><div class="ex-body"></div><div class="ex-acts glass"></div>';
   this.body=ex.querySelector('.ex-body'); this.crumbs=ex.querySelector('.ex-crumbs'); this.batch=ex.querySelector('.ex-batch'); this.acts=ex.querySelector('.ex-acts');
   this.search=ex.querySelector('.ex-search input');
   ex.querySelector('.ex-top').addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;
-    const k=a.dataset.a; if(k==='sortv'||k==='sortv2')this.svSheet(); else if(k==='multi')this.setMulti(!this.multi); else if(k==='all')this.selectAll(); else if(k==='cancel')this.setMulti(false); else if(k==='up')this.up();});
+    const k=a.dataset.a; if(k==='sortv'||k==='sortv2')this.svSheet(); else if(k==='multi')this.setMulti(!this.multi); else if(k==='all')this.selectAll(); else if(k==='cancel')this.setMulti(false); else if(k==='up')this.up(); else if(k==='sfind')this.toggleFind();});
   this.crumbs.addEventListener('click',e=>{const a=e.target.closest('a[data-p]');if(a)this.go(a.dataset.p);});
   let st; this.search.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(()=>{this.q=this.search.value.trim();this.deep=null;this.render();},150);});
+  if(!o.desktop)this.search.addEventListener('blur',()=>{if(!this.search.value.trim())this.ex.classList.remove('sopen');});
   this.search.addEventListener('keydown',e=>{if(e.key==='Enter'&&this.q&&this.src.search)this.deepSearch();});
   this.acts.addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b&&!b.disabled)this.doAct(+b.dataset.i);});
   this.body.addEventListener('click',e=>this.onItem(e,false));
@@ -69,6 +75,9 @@ Explorer.prototype.svSheet=function(){
     else if(b.dataset.v)this.pref.view=b.dataset.v;
     sh.close();this.svLabels();this.render();});
 };
+Explorer.prototype.toggleFind=function(){const on=!this.ex.classList.contains('sopen');
+  if(on){this.ex.classList.add('sopen');this.search.focus();}
+  else{this.ex.classList.remove('sopen');if(this.search.value){this.search.value='';this.q='';this.deep=null;this.render();}}};
 Explorer.prototype.setMulti=function(on){this.multi=on;if(!on)this.sel.clear();this.ex.classList.toggle('multi',on);const b=this.ex.querySelector('.ex-sv .multi');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);this.render(true);};
 Explorer.prototype.selectAll=function(){const all=this.shown.length&&this.shown.every(e=>this.sel.has(e.path));this.sel.clear();if(!all)this.shown.forEach(e=>this.sel.add(e.path));this.paintSel();};
 Explorer.prototype.up=function(){if(this.deep){this.deep=null;this.render();return true;}const p=this.src.parent(this.path);if(p==null)return false;this.go(p);return true;};
@@ -155,7 +164,7 @@ Explorer.prototype.itemHtml=function(e,i){
   const note=e.note?'<span class="meta">'+U.esc(e.note)+'</span>':'';
   const at='data-ix="'+i+'" data-p="'+U.esc(e.path)+'"';
   if(v==='xl'||v==='lg'||v==='md'||v==='sm')
-    return '<div class="it" '+at+'><span class="ck">'+ck+'</span>'+th+'<span class="nm" title="'+U.esc(e.name)+'">'+U.esc(e.name)+'</span><span class="meta"><span>'+U.dt(e.mtime)+'</span><span>'+sz+'</span></span></div>';
+    return '<div class="it'+(e.dir?' dir':'')+'" '+at+'><span class="ck">'+ck+'</span>'+th+'<span class="nm" title="'+U.esc(e.name)+'">'+U.esc(e.name)+'</span><span class="meta"><span>'+U.dt(e.mtime)+'</span><span>'+sz+'</span></span></div>';
   if(v==='detail')
     return '<div class="row it" '+at+'>'+ck+'<span class="nmc">'+fb+'<span class="nm" title="'+U.esc(e.name)+'">'+U.esc(e.name)+'</span></span><span class="c2">'+U.dt(e.mtime)+'</span><span class="c4">'+t[2]+'</span><span class="c3">'+sz+'</span></div>';
   if(v==='tiles')
@@ -207,10 +216,13 @@ Explorer.prototype.actList=function(){
 };
 Explorer.prototype.renderActs=function(){
   const a=this.actList(), n=this.selected().length; this._acts=a;
-  if(!a.length){this.acts.classList.add('hidden');return;}
+  const isDis=x=>x.dis||(x.need==='sel'&&!n)||(x.need==='one'&&n!==1)||(x.need==='file'&&(!n||this.selected().some(e=>e.dir)));
+  // 手機：沒在多選時只留現在按得了的鈕，收成一列
+  const shown=a.map((x,i)=>({x,i})).filter(o=>this.opt.desktop||this.multi||n||!isDis(o.x));
+  if(!shown.length){this.acts.classList.add('hidden');return;}
   this.acts.classList.remove('hidden');
-  this.acts.style.gridTemplateColumns='repeat('+(this.opt.desktop?Math.min(a.length,8):3)+',minmax(0,1fr))';
-  this.acts.innerHTML=a.map((x,i)=>{const dis=x.dis||(x.need==='sel'&&!n)||(x.need==='one'&&n!==1)||(x.need==='file'&&(!n||this.selected().some(e=>e.dir)));
+  this.acts.style.gridTemplateColumns='repeat('+(this.opt.desktop?Math.min(a.length,8):Math.min(shown.length,3))+',minmax(0,1fr))';
+  this.acts.innerHTML=shown.map(({x,i})=>{const dis=isDis(x);
     return '<button class="btn '+(x.pri?'pri':'k-'+x.k)+'" data-i="'+i+'"'+(dis?' disabled':'')+'>'+U.esc(x.label)+'</button>';}).join('');
 };
 Explorer.prototype.doAct=function(i){const a=this._acts[i];if(a)a.run(this.selected(),this);};
