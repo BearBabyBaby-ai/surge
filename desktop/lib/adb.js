@@ -55,9 +55,18 @@ async function mdnsConnectPort(ip) {
 async function forward(serial, local, remote) { await run(['-s', serial, 'forward', local, remote]); }
 async function unforward(serial, local) { try { await run(['-s', serial, 'forward', '--remove', local]); } catch (e) {} }
 async function reverse(serial, remote, local) { try { await run(['-s', serial, 'reverse', remote, local]); } catch (e) {} }
+// 熱點：手機自己的 IP（看電腦是不是連在這支手機的熱點）、切成網路 adb 模式（重開機前有效）
+async function phoneIps(serial) { try { const o = await sh(serial, 'ip -4 -o addr show'); return [...o.matchAll(/inet (\d+\.\d+\.\d+\.\d+)/g)].map(m => m[1]).filter(ip => !ip.startsWith('127.')); } catch (e) { return []; } }
+async function tcpip(serial) { return run(['-s', serial, 'tcpip', '5555'], { timeout: 15000 }); }
+async function gateways() {
+  return new Promise(ok => {
+    if (process.platform === 'win32') execFile('powershell', ['-NoProfile', '-Command', "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $_.NextHop -ne '0.0.0.0' } | Select-Object -ExpandProperty NextHop) -join ','"], { windowsHide: true, timeout: 8000 }, (e, out) => ok(e ? [] : String(out).trim().split(',').map(x => x.trim()).filter(x => /^\d+\.\d+\.\d+\.\d+$/.test(x))));
+    else execFile('ip', ['-4', 'route', 'show', 'default'], { timeout: 5000 }, (e, out) => ok(e ? [] : [...String(out).matchAll(/via (\d+\.\d+\.\d+\.\d+)/g)].map(m => m[1])));
+  });
+}
 async function trimCaches(serial) { return sh(serial, 'pm trim-caches 999G'); }
 
-// ---------- 投影（scrcpy 2.7 協定，只看畫面不控制） ----------
+// ---------- 投影（scrcpy 2.7 協定，可用滑鼠鍵盤操控） ----------
 let mirror = null;
 async function startMirror(serial, onPacket, onEnd) {
   await stopMirror();
@@ -67,13 +76,13 @@ async function startMirror(serial, onPacket, onEnd) {
   const port = 27183 + Math.floor(Math.random() * 100);
   await forward(serial, 'tcp:' + port, 'localabstract:scrcpy_' + scid);
   const args = ['-s', serial, 'shell', 'CLASSPATH=/data/local/tmp/surge-scrcpy.jar', 'app_process', '/', 'com.genymobile.scrcpy.Server', '2.7',
-    'scid=' + scid, 'log_level=warn', 'tunnel_forward=true', 'audio=false', 'control=false', 'cleanup=true', 'max_size=1920',
+    'scid=' + scid, 'log_level=warn', 'tunnel_forward=true', 'audio=false', 'control=true', 'cleanup=true', 'max_size=1920',
     'video_codec=h264', 'video_bit_rate=8000000', 'send_device_meta=false', 'send_dummy_byte=true', 'stay_awake=false'];
   const proc = spawn(ADB, args, { windowsHide: true });
   let stderr = '';
   proc.stderr.on('data', d => { stderr += d.toString(); });
   proc.stdout.on('data', d => { stderr += d.toString(); });
-  const m = { serial, port, proc, sock: null, stopped: false };
+  const m = { serial, port, proc, sock: null, ctl: null, stopped: false };
   mirror = m;
   proc.on('exit', () => { if (!m.stopped) { m.stopped = true; cleanup(m); onEnd(stderr.trim() || '投影已結束'); } });
   // 等手機端準備好
@@ -85,6 +94,12 @@ async function startMirror(serial, onPacket, onEnd) {
   }
   if (!sock) { await stopMirror(); throw new Error(stderr.trim() || '手機沒有回應投影'); }
   m.sock = sock;
+  // 第二條連線是操控用
+  for (let i = 0; i < 20 && !m.stopped && !m.ctl; i++) {
+    m.ctl = await new Promise(ok => { const c = net.connect(port, '127.0.0.1'); c.once('connect', () => { c.removeAllListeners('error'); ok(c); }); c.once('error', () => ok(null)); });
+    if (!m.ctl) await new Promise(r => setTimeout(r, 100));
+  }
+  if (m.ctl) { m.ctl.setNoDelay(true); m.ctl.on('data', () => {}); m.ctl.on('error', () => {}); }
   let buf = Buffer.alloc(0), gotMeta = false;
   sock.on('data', d => {
     buf = buf.length ? Buffer.concat([buf, d]) : d;
@@ -118,7 +133,31 @@ function tryConnect(port) {
     s.once('data', d => { if (done) return; done = true; s.pause(); s.removeAllListeners('close'); s.removeAllListeners('error'); s.removeAllListeners('timeout'); s.setTimeout(0); if (d.length > 1) s.unshift(d.subarray(1)); ok(s); });
   });
 }
-function cleanup(m) { try { m.sock && m.sock.destroy(); } catch (e) {} try { m.proc && m.proc.kill(); } catch (e) {} unforward(m.serial, 'tcp:' + m.port); }
+// 送操控指令給手機：touch（點、滑）、scroll（滾輪）、key（按鍵）、text（打字）
+function control(c) {
+  const m = mirror; if (!m || !m.ctl || m.stopped || !c) return;
+  let b;
+  const fp = v => { v = Math.max(-1, Math.min(1, v)); return Math.max(-0x8000, Math.min(0x7fff, Math.round(v * 0x8000))); };
+  if (c.t === 'touch') {
+    b = Buffer.alloc(32); b[0] = 2; b[1] = c.action;
+    b.writeBigUInt64BE(0xFFFFFFFFFFFFFFFEn, 2);
+    b.writeInt32BE(c.x | 0, 10); b.writeInt32BE(c.y | 0, 14); b.writeUInt16BE(c.w & 0xffff, 18); b.writeUInt16BE(c.h & 0xffff, 20);
+    b.writeUInt16BE(c.action === 1 ? 0 : 0xffff, 22); b.writeUInt32BE(0, 24); b.writeUInt32BE(0, 28);
+  } else if (c.t === 'scroll') {
+    b = Buffer.alloc(21); b[0] = 3;
+    b.writeInt32BE(c.x | 0, 1); b.writeInt32BE(c.y | 0, 5); b.writeUInt16BE(c.w & 0xffff, 9); b.writeUInt16BE(c.h & 0xffff, 11);
+    b.writeInt16BE(fp(c.hs || 0), 13); b.writeInt16BE(fp(c.vs || 0), 15); b.writeUInt32BE(0, 17);
+  } else if (c.t === 'key') {
+    const one = a => { const k = Buffer.alloc(14); k[0] = 0; k[1] = a; k.writeUInt32BE(c.code >>> 0, 2); k.writeUInt32BE(0, 6); k.writeUInt32BE(c.meta >>> 0 || 0, 10); return k; };
+    b = Buffer.concat([one(0), one(1)]);
+  } else if (c.t === 'text') {
+    let t = Buffer.from(String(c.text || ''), 'utf8'); if (!t.length) return;
+    if (t.length > 300) t = Buffer.from(String(c.text).slice(0, 100), 'utf8');
+    b = Buffer.alloc(5 + t.length); b[0] = 1; b.writeUInt32BE(t.length, 1); t.copy(b, 5);
+  } else return;
+  try { m.ctl.write(b); } catch (e) {}
+}
+function cleanup(m) { try { m.ctl && m.ctl.destroy(); } catch (e) {} try { m.sock && m.sock.destroy(); } catch (e) {} try { m.proc && m.proc.kill(); } catch (e) {} unforward(m.serial, 'tcp:' + m.port); }
 async function stopMirror() { const m = mirror; mirror = null; if (!m) return; m.stopped = true; cleanup(m); }
 
-module.exports = { init, run, devices, devInfo, pair, connect, disconnect, mdnsConnectPort, forward, unforward, reverse, trimCaches, startMirror, stopMirror, get adbPath() { return ADB; } };
+module.exports = { init, run, devices, devInfo, pair, connect, disconnect, mdnsConnectPort, forward, unforward, reverse, trimCaches, phoneIps, tcpip, gateways, startMirror, stopMirror, control, get adbPath() { return ADB; } };

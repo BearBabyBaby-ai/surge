@@ -167,7 +167,7 @@ let mirror=null, mirrorOn=false, pollT;
 async function poll(){
   try{const ds=await api.adb_devices();state.devices=ds;ds.forEach(d=>{if(!state.firstSeen[d.serial])state.firstSeen[d.serial]=Date.now();});
     if(state.serial&&!ds.some(d=>d.serial===state.serial&&d.state==='device')){U.toast('手機連線已中斷');disconnect(true);}
-    if(state.page==='phone'&&!state.serial&&!state.lanBase)updateConnectDevices();
+    if(state.page==='phone'&&!state.serial&&!state.lanBase){updateConnectDevices();if(!ds.some(d=>d.state==='device'))hotspotAuto();}
   }catch(e){}
 }
 function statusBar(){
@@ -185,7 +185,23 @@ async function disconnect(silent){
   statusBar(); renderSide(); if(exSrcKind==='phone')setExplorer('local','');
   if(state.page==='phone')renderPhone();
 }
+// 電腦連在這支手機的熱點時：USB 連線順便把手機切成網路連線模式，之後拔線也能投影操控
+async function hotspotPrep(serial){
+  try{const [gws,ips]=await Promise.all([api.net_gateways(),api.adb_ips(serial)]);
+    if(!gws.some(g=>ips.includes(g)))return;
+    const done=U.busy('開啟熱點無線連線…');
+    try{await api.adb_tcpip(serial);for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,500));const ds=await api.adb_devices();if(ds.some(d=>d.serial===serial&&d.state==='device'))break;}
+      done();U.toast('已開啟熱點無線連線，現在可以拔掉 USB 線');}catch(e){done();}
+  }catch(e){}
+}
+let hsLast=0, hsGws=null, hsGwsT=0;
+async function hotspotAuto(){
+  if(Date.now()-hsLast<8000)return; hsLast=Date.now();
+  if(!hsGws||Date.now()-hsGwsT>30000){hsGws=await api.net_gateways().catch(()=>[]);hsGwsT=Date.now();}
+  for(const g of hsGws){if(state.devices.some(d=>d.serial===g+':5555'))continue;try{await api.adb_connect(g+':5555');}catch(e){}}
+}
 async function selectDevice(serial){
+  if(!isWifi(serial))await hotspotPrep(serial);
   state.serial=serial; state.lanBase=null;
   state.dev=await api.adb_info(serial).catch(()=>({serial}));
   statusBar(); renderPhone();
@@ -259,7 +275,8 @@ function renderLinked(pg){
   pg.innerHTML='<div style="display:flex;gap:22px;flex:1;min-height:0">'+
     '<div class="panel glass mirror" id="mirror-panel"><div class="mtop" style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>'+U.bubble('phone','g',34,18)+'手機投影</h2><button class="btn k-c" id="fs-btn" style="height:40px">'+U.ic('full','currentColor',16)+'全螢幕</button></div>'+
       '<div class="screen"><div class="frame" id="frame">'+(hasMirror?'<canvas id="mcv"></canvas><div class="ph" id="mph">正在連接手機畫面…</div>':'<div class="ph">只用檔案共用時不投影。<br>要投影請用 USB 或無線偵錯連線。</div>')+'</div></div>'+
-      '<div class="hint mtop">即時顯示手機目前畫面</div>'+(hasMirror?'<button class="btn k-o mtop" id="trim" style="height:40px">'+U.ic('broom','currentColor',16)+'清除手機全部 App 暫存</button>':'')+'</div>'+
+      (hasMirror?'<textarea id="mkb" aria-hidden="true" tabindex="-1"></textarea><div class="mkeys"><button class="btn k-c" data-k="4">返回</button><button class="btn k-c" data-k="3">主畫面</button><button class="btn k-c" data-k="187">多工</button></div>':'')+
+      '<div class="hint mtop">'+(hasMirror?'可直接用滑鼠點、滑、滾輪捲動，用鍵盤打字；右鍵是返回':'即時顯示手機目前畫面')+'</div>'+(hasMirror?'<button class="btn k-o mtop" id="trim" style="height:40px">'+U.ic('broom','currentColor',16)+'清除手機全部 App 暫存</button>':'')+'</div>'+
     '<div class="panel glass exwrap"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2>'+U.bubble('fold','y',34,18)+'檔案共用</h2><span class="hint">兩邊都裝 Surge 時，可直接讀取對方的檔案；可把電腦的檔案直接拖進來</span></div><div id="share" class="ex-desk" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div></div>';
   $('#fs-btn').onclick=()=>{const m=$('#mirror-panel');if(document.fullscreenElement)document.exitFullscreen();else m.requestFullscreen();};
   if(hasMirror){$('#trim').onclick=async()=>{if(!await U.confirmBox('清除手機全部 App 暫存？','只清各 App 的暫存檔，不動帳號登入資料與 App 設定。','清除'))return;const done=U.busy('清除中…');try{const before=(await api.adb_info(state.serial)).free;await api.adb_trimCaches(state.serial);const after=(await api.adb_info(state.serial)).free;done();U.toast(after>before?'已清除約 '+U.size(after-before):'已清除');state.dev.free=after;statusBar();}catch(e){done();U.toast(e.message);}};startMirror();}
@@ -269,8 +286,28 @@ async function startMirror(){
   const cv=$('#mcv'); if(!cv)return;
   if(!('VideoDecoder' in window)){$('#mph').textContent='這台電腦無法解碼手機畫面';return;}
   mirror=new SMirror(cv,(w,h)=>{const ph=$('#mph');if(ph)ph.remove();cv.style.display='block';$('#frame').classList.add('live');fitCanvas();});
-  mirrorOn=true;
+  mirrorOn=true; bindControl(cv);
   try{await api.mirror_start(state.serial);}catch(e){mirrorOn=false;const ph=$('#mph');if(ph)ph.innerHTML='投影失敗：'+U.esc(e.message)+'<br><button class="btn pri" id="mre" style="margin-top:10px">重新投影</button>';const b=$('#mre');if(b)b.onclick=()=>renderPhone();}
+}
+// 投影畫面操控：滑鼠點滑、滾輪、右鍵返回、中鍵主畫面、鍵盤打字（含中文輸入法）
+const KEYMAP={Backspace:67,Delete:112,Enter:66,Tab:61,Escape:111,ArrowUp:19,ArrowDown:20,ArrowLeft:21,ArrowRight:22,Home:122,End:123,PageUp:92,PageDown:93};
+function bindControl(cv){
+  const kb=$('#mkb'); const ctl=c=>{if(mirrorOn&&api.mirrorCtl)api.mirrorCtl(c);};
+  const pos=e=>{const r=cv.getBoundingClientRect();const x=Math.round((e.clientX-r.left)/r.width*cv.width),y=Math.round((e.clientY-r.top)/r.height*cv.height);return{x:Math.max(0,Math.min(cv.width-1,x)),y:Math.max(0,Math.min(cv.height-1,y)),w:cv.width,h:cv.height};};
+  let down=false;
+  const move=e=>{if(down)ctl(Object.assign({t:'touch',action:2},pos(e)));};
+  const up=e=>{if(!down)return;down=false;ctl(Object.assign({t:'touch',action:1},pos(e)));window.removeEventListener('mousemove',move);window.removeEventListener('mouseup',up);};
+  cv.addEventListener('mousedown',e=>{e.preventDefault();if(kb)kb.focus({preventScroll:true});if(!cv.width)return;
+    if(e.button===2){ctl({t:'key',code:4});return;} if(e.button===1){ctl({t:'key',code:3});return;} if(e.button!==0)return;
+    down=true;ctl(Object.assign({t:'touch',action:0},pos(e)));window.addEventListener('mousemove',move);window.addEventListener('mouseup',up);});
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+  cv.addEventListener('wheel',e=>{e.preventDefault();if(!cv.width)return;const p=pos(e);ctl(Object.assign({t:'scroll',vs:e.deltaY?-Math.sign(e.deltaY):0,hs:e.deltaX?-Math.sign(e.deltaX):0},p));},{passive:false});
+  document.querySelectorAll('.mkeys [data-k]').forEach(b=>b.onclick=()=>ctl({t:'key',code:+b.dataset.k}));
+  if(!kb)return;
+  const flush=()=>{const t=kb.value;kb.value='';if(t)ctl({t:'text',text:t});};
+  kb.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;const k=KEYMAP[e.key];if(k&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();ctl({t:'key',code:k});}});
+  kb.addEventListener('input',e=>{if(!e.isComposing)flush();});
+  kb.addEventListener('compositionend',()=>setTimeout(flush,0));
 }
 function fitCanvas(){const f=$('#frame'),cv=$('#mcv');if(!f||!cv||!cv.width)return;const box=f.parentNode.getBoundingClientRect();const r=Math.min(box.width/cv.width,box.height/cv.height);cv.style.width=Math.floor(cv.width*r)+'px';cv.style.height=Math.floor(cv.height*r)+'px';}
 window.addEventListener('resize',fitCanvas);document.addEventListener('fullscreenchange',()=>setTimeout(fitCanvas,100));

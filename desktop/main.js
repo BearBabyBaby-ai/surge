@@ -117,8 +117,12 @@ h('adb:disconnect', (s) => A.disconnect(s));
 h('adb:mdnsPort', (ip) => A.mdnsConnectPort(ip));
 h('adb:trimCaches', (s) => A.trimCaches(s));
 h('adb:linkFiles', async (s) => { await A.forward(s, 'tcp:18686', 'tcp:8686'); if (S.info().on) await A.reverse(s, 'tcp:8688', 'tcp:8688'); return 'http://127.0.0.1:18686'; });
+h('adb:ips', (s) => A.phoneIps(s));
+h('adb:tcpip', (s) => A.tcpip(s));
+h('net:gateways', () => A.gateways());
 h('mirror:start', (s) => A.startMirror(s, pkt => { if (win) win.webContents.send('mirror:packet', pkt); }, msg => { if (win) win.webContents.send('mirror:end', msg); }));
 h('mirror:stop', () => A.stopMirror());
+ipcMain.on('mirror:ctl', (e, c) => A.control(c));
 
 // ---------- 讀取手機檔案（手機上的 Surge 提供） ----------
 function req(url, method, code, body) {
@@ -163,12 +167,13 @@ h('phone:openRemote', async (url, code, name) => {
   });
   const r = await shell.openPath(t); if (r) throw new Error(r); return true;
 });
-h('phone:discover', () => new Promise(ok => {
+h('phone:discover', async () => { const gws = await A.gateways().catch(() => []); return new Promise(ok => {
   const dgram = require('dgram'); const s = dgram.createSocket('udp4'); const out = []; const seen = new Set();
   s.on('message', (m, r) => { try { const o = JSON.parse(m.toString()); if (o.device === 'phone' && !seen.has(r.address)) { seen.add(r.address); o.ip = r.address; out.push(o); } } catch (e) {} });
   s.bind(() => { s.setBroadcast(true); const q = Buffer.from('SURGE-DISCOVER');
     const os = require('os'); const bc = new Set(['255.255.255.255']);
+    (gws || []).forEach(g => bc.add(g));
     for (const l of Object.values(os.networkInterfaces())) for (const a of l || []) if (a.family === 'IPv4' && !a.internal) { const ip = a.address.split('.').map(Number), m = a.netmask.split('.').map(Number); bc.add(ip.map((x, i) => (x | (~m[i] & 255))).join('.')); }
     for (const b of bc) s.send(q, 8689, b); });
   setTimeout(() => { try { s.close(); } catch (e) {} ok(out); }, 1600);
-}));
+}); });
