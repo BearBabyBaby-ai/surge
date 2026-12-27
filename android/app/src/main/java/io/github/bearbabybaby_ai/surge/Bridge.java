@@ -67,7 +67,9 @@ public class Bridge {
     String pendingShotId, pendingShotPath;
     static final String SHOT_DIR = "Pictures/Surge快速記錄";
 
-    Bridge(MainActivity a, WebView w) { act = a; web = w; }
+    final GDrive gd;
+
+    Bridge(MainActivity a, WebView w) { act = a; web = w; gd = new GDrive(a, this); }
 
     void setLaunchIntent(Intent i) { launch = i; }
 
@@ -159,6 +161,13 @@ public class Bridge {
             case "pcRequest": return pcRequest(a.getString("url"), a.optString("method", "GET"), a.optString("body", null), a.optString("code"));
             case "pcDownload": return pcDownload(a.getString("url"), a.getString("name"), a.optString("code"), a.optString("dir"));
             case "pcUpload": return pcUpload(a.getString("url"), a.getString("path"), a.optString("code"));
+            case "gdStatus": return gd.status();
+            case "gdLogin": return gd.login();
+            case "gdLogout": gd.logout(); return true;
+            case "gdReq": return gd.req(a.getString("method"), a.getString("url"), a.isNull("body") ? null : a.optString("body", null));
+            case "gdUpload": gd.uploadPath(new File(a.getString("path")), a.getString("parent")); return true;
+            case "gdDownload": return gd.download(a.getString("id"), a.getString("name"), a.getString("dir"));
+            case "gdOpen": { String u = a.getString("url"); if (!u.startsWith("https://drive.google.com/") && !u.startsWith("https://docs.google.com/")) throw new Exception("只能開啟 Google 雲端硬碟的連結"); act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
             default: throw new Exception("未知的功能：" + m);
         }
     }

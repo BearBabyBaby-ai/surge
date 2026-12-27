@@ -1,5 +1,5 @@
 // Surge 電腦端主程式
-const { app, BrowserWindow, ipcMain, shell, nativeImage, protocol, net: enet, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeImage, protocol, net: enet, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -8,6 +8,7 @@ const F = require('./lib/fsops');
 const S = require('./lib/server');
 const A = require('./lib/adb');
 const O = require('./lib/optimize');
+const G = require('./lib/gdrive');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'surge', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 let win = null;
@@ -32,6 +33,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   A.init(process.resourcesPath, __dirname);
+  G.init(app, shell, safeStorage, d => { if (win) win.webContents.send('xfer:progress', d); });
   protocol.handle('surge', async req => {
     const u = new URL(req.url);
     if (u.host === 'thumb') {
@@ -77,6 +79,7 @@ h('fs:search', (p, q) => F.search(app, p, q));
 h('fs:mkdir', (d, n) => F.mkdir(d, n));
 h('fs:rename', (p, n) => F.rename(p, n));
 h('fs:delete', (ps) => F.remove(shell, ps, true));
+h('fs:destroy', (ps) => F.remove(shell, ps, false));
 h('fs:copy', (ps, d) => F.copyMove(ps, d, false));
 h('fs:move', (ps, d) => F.copyMove(ps, d, true));
 h('fs:open', async (p) => { const r = await shell.openPath(p); if (r) throw new Error(r); return true; });
@@ -86,6 +89,31 @@ h('fs:special', () => F.special(app));
 h('fs:driveRoots', () => F.driveRoots());
 h('fs:pickDir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
 h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.getVersion() }));
+
+
+// ---------- Google 雲端硬碟（使用者自己的帳號） ----------
+h('gd:status', () => G.status());
+h('gd:login', () => G.login());
+h('gd:logout', () => G.logout());
+h('gd:req', (method, url, body) => G.req(method, url, body));
+h('gd:upload', async (p, parentId) => { await G.uploadPath(p, parentId); return true; });
+h('gd:uploadPhone', async (url, code, name, parentId) => {
+  const dir = path.join(app.getPath('temp'), 'surge-cloud'); fs.mkdirSync(dir, { recursive: true });
+  const t = path.join(dir, Date.now() + '_' + name);
+  await new Promise((ok, no) => {
+    const u = new URL(url);
+    http.get({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, headers: { 'X-Surge-Code': code } }, res => {
+      if (res.statusCode !== 200) { res.resume(); return no(new Error(res.statusCode === 401 ? '配對碼不對' : '讀取手機檔案失敗')); }
+      const total = +res.headers['content-length'] || 0; let got = 0; const w = fs.createWriteStream(t);
+      res.on('data', d => { got += d.length; if (win) win.webContents.send('xfer:progress', { name, got: got / 2, total }); });
+      res.pipe(w); w.on('finish', ok); w.on('error', no);
+    }).on('error', no);
+  });
+  try { await G.uploadFile(t, parentId, name); } finally { fs.rm(t, { force: true }, () => {}); }
+  return true;
+});
+h('gd:download', (id, dest, name) => G.download(id, dest, name, F.unique));
+h('gd:open', (url) => { if (!/^https:\/\/(drive|docs)\.google\.com\//.test(url)) throw new Error('只能開啟 Google 雲端硬碟的連結'); shell.openExternal(url); return true; });
 
 // ---------- 檔案分析 ----------
 let worker = null, views = {}, vid = 0;

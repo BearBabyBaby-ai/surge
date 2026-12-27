@@ -107,5 +107,6 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_CAMERA) bridge.onCameraResult(res == RESULT_OK);
+        if (req == GDrive.REQ_GAUTH) bridge.gd.onResult(res, data);
     }
 }

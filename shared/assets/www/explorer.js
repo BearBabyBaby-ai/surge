@@ -232,7 +232,7 @@ Explorer.prototype.actMkdir=async function(){const n=await U.prompt('新增資�
 Explorer.prototype.actRename=async function(){const s=this.selected();if(s.length!==1)return;if(!((this.src.can||{}).rename))return;const n=await U.prompt('改名',s[0].name,'改名');if(n==null||!n.trim()||n.trim()===s[0].name)return;this.wrapOp('改名中…',()=>this.src.rename(s[0].path,n.trim()),'已改名');};
 Explorer.prototype.actDelete=async function(){const s=this.selected();if(!s.length)return;if(!((this.src.can||{}).delete))return;
   const msg=s.length===1?s[0].name:('共 '+s.length+' 個項目');
-  if(!await U.confirmBox('確定刪除？',msg+(this.src.trash?'（移到資源回收筒）':'（刪除後無法復原）'),'刪除',true))return;
+  if(!await U.confirmBox('確定刪除？',msg+(this.src.trashLabel?'（'+this.src.trashLabel+'）':this.src.trash?'（移到資源回收筒）':'（刪除後無法復原）'),'刪除',true))return;
   this.wrapOp('刪除中…',()=>this.src.delete(s.map(e=>e.path)),'已刪除');};
 Explorer.prototype.actCopy=async function(move){const s=this.selected();if(!s.length)return;
   const dest=await pickFolder(this.src.destSource||this.src,this.src.destStart?this.src.destStart(this.path):this.path,move?'搬移到':'複製到');

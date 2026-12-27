@@ -9,3 +9,4 @@ desktop/www-shared/
 *.keystore
 *.jks
 *.pfx
+desktop/lib/gdrive-secret.json

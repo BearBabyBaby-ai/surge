@@ -129,3 +129,17 @@ table.dv tr:last-child td,table.dv tr:last-child th{border-bottom:0}
 .mkeys{display:flex;gap:8px;justify-content:center;width:100%}
 .mkeys .btn{height:38px;flex:1;max-width:100px}
 .mirror:fullscreen .mkeys{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:auto}
+
+/* Google 雲端硬碟、檔案分析右鍵與多選 */
+.side .dev.cloud{background:var(--c-p);color:var(--c-t)}
+.ex-path .an-multi{height:34px;margin-left:auto;flex-shrink:0;padding:0 14px;font-size:13px}
+.ex-path .an-multi.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.ctxm{position:fixed;z-index:60;min-width:200px;max-width:320px;border-radius:18px;padding:6px;display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.96)}
+.ctxm .ch{font-size:12px;color:var(--mut);padding:6px 10px 4px}
+.ctxm button{display:flex;align-items:center;gap:10px;border:0;background:transparent;text-align:left;padding:8px 12px;border-radius:12px;font-size:14px;color:var(--ink)}
+.ctxm button:hover{background:var(--g-l)}
+.ctxm .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.ctxm .dot.k-g{background:var(--g-s)}.ctxm .dot.k-c{background:var(--c-s)}.ctxm .dot.k-o{background:var(--o-s)}.ctxm .dot.k-p{background:var(--p-s)}.ctxm .dot.k-r{background:var(--r-s)}
+.selinfo .picks{display:flex;flex-direction:column;gap:4px;margin:6px 0;max-height:260px;overflow:auto}
+.selinfo .pk{display:flex;align-items:center;gap:8px;font-size:13px}
+.selinfo .pk .ell{flex:1}

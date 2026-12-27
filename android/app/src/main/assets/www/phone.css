@@ -82,3 +82,9 @@
 .g .it .meta{flex-wrap:nowrap;white-space:nowrap}
 .g .it .meta span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .g .it .meta span+span{flex-shrink:0}
+
+/* Google 雲端硬碟 */
+.cmcats{display:flex;flex-wrap:wrap;gap:6px}
+.cmcats .pill{font-size:12px;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.tm{flex:1;min-height:240px;position:relative;border-radius:18px;overflow:hidden;background:rgba(255,255,255,.55)}
+.tm canvas{position:absolute;inset:0;width:100%;height:100%}

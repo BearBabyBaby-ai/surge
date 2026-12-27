@@ -10,10 +10,16 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    檔案管理（容量、九類 3x3、上傳、QR Code、快速拍照記錄、最近檔案、移除 App、讀取電腦檔案、讓電腦讀取手機）。
    檔案清單共用 shared/assets/www/explorer.js：八種檢視、排序、上一層、搜尋這裡的檔案、多選批次。
    返回用手機返回鍵（MainActivity → window.surgeBack）。套件名稱 io.github.bearbabybaby_ai.surge。
-3. 電腦端（desktop/，Electron）：檔案總管（含上傳雲端：複製到 Google 雲端硬碟電腦版的同步資料夾）、檔案分析（方塊圖）、手機（USB／同網路連線、投影、檔案共用、讓手機讀取這台電腦、清除手機全部 App 暫存）。
+3. 電腦端（desktop/，Electron）：檔案總管、檔案分析（方塊圖，可分析本機與 Google 雲端硬碟，右鍵選單、多選、上傳雲端、移到雲端）、手機（USB／同網路連線、投影、檔案共用、讓手機讀取這台電腦、清除手機全部 App 暫存）。
    投影用內附 adb 與 scrcpy-server 2.7（Apache 2.0），只看畫面不控制。
 4. 兩端互讀規格相同：手機 8686、電腦 8688、搜尋 UDP 8689；每次開啟產生 6 位數配對碼，只放記憶體，不寫進任何地方。
-5. 不在手機或電腦存使用者資料（檢視、排序偏好也只放記憶體）。
+5. 不在手機或電腦存使用者資料（檢視、排序偏好也只放記憶體）。唯一例外是 Google 雲端硬碟登入狀態（使用者同意）：
+   電腦版加密存在 userData/gdrive.bin（Electron safeStorage），手機版由 Android 的 Google 服務保管，Surge 不另外存。
+10. Google 雲端硬碟（使用者用自己的 Google 帳號登入，只讀寫他自己的雲端硬碟，不預設任何資料夾，上傳時自己選）：
+   Google Cloud 專案 bearbaby-2026，同意畫面已發布（外部）。電腦版用「Surge 電腦版」桌面用戶端（desktop/lib/gdrive.js，PKCE＋本機回呼）；
+   手機版用「Surge 手機版」Android 用戶端（套件名稱＋簽章 SHA-1 DD:1A:05:FA:A2:A2:25:67:11:6C:F4:64:4D:68:61:81:61:86:0A:AD，GDrive.java）。
+   兩端共用 shared/assets/www/gdrive.js（瀏覽、分析、刪除到垃圾桶、新增資料夾、搬移）與 treemap.js。
+   首頁與隱私權政策在 docs/（GitHub Pages：bearbabybaby-ai.github.io/surge/）。
 6. 推送 GitHub 不需要金鑰，修改後直接推 main。GitHub Actions 自動建置：
    手機 surge-unsigned.apk → 發佈標籤 native-build；電腦 surge-setup.exe → 發佈標籤 desktop-build。
 7. 交付命名：Surge_手機版_版本號.apk、Surge_電腦版_版本號.exe。版本號在 android/app/build.gradle 與 desktop/package.json，改到哪一邊就升哪一邊。
