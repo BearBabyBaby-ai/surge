@@ -122,4 +122,16 @@ async function copyMove(paths, dest, move, onProgress) {
   return true;
 }
 
-module.exports = { typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };
+/** Google 雲端硬碟電腦版的同步資料夾（找得到才能上傳雲端） */
+function driveRoots() {
+  const out = [];
+  const names = ['My Drive', '我的雲端硬碟'];
+  const cands = [];
+  if (isWin) for (const d of drives()) for (const n of names) cands.push(path.join(d, n));
+  for (const n of ['Google Drive', 'My Drive', '我的雲端硬碟']) cands.push(path.join(os.homedir(), n));
+  for (const n of names) cands.push(path.join(os.homedir(), 'Google Drive', n));
+  for (const c of cands) { try { if (fs.statSync(c).isDirectory() && !out.includes(c)) out.push(c); } catch (e) {} }
+  return out;
+}
+
+module.exports = { driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };

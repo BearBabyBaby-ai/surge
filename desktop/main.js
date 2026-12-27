@@ -65,6 +65,7 @@ h('fs:open', async (p) => { const r = await shell.openPath(p); if (r) throw new 
 h('fs:reveal', (p) => { shell.showItemInFolder(p); return true; });
 h('fs:root', () => F.root(app));
 h('fs:special', () => F.special(app));
+h('fs:driveRoots', () => F.driveRoots());
 h('fs:pickDir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
 h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.getVersion() }));
 

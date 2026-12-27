@@ -21,7 +21,7 @@ function localSource(){
     copy:(ps,d)=>api.fs_copy(ps,d), move:(ps,d)=>api.fs_move(ps,d),
     open:e=>api.fs_open(e.path).catch(er=>U.toast(er.message)),
     drop:async(files,dir)=>{await api.fs_copy(files,dir);},
-    actions:[]};
+    actions:[{label:'上傳',k:'o',need:'sel',run:sel=>cloudUpload(sel,null)}]};
   return s;
 }
 function phoneSource(){
@@ -34,9 +34,26 @@ function phoneSource(){
       const dl=(await api.fs_special()).find(x=>x.label==='下載');
       const dest=await X.pickFolder(localSource(),dl?dl.path:'','存到電腦');if(dest==null)return;
       let n=0;xferStart('手機→電腦',sel);
-      try{for(const e of sel){xferName(e.name,sel.length,n);await api.phone_download(L.base+'/api/file?path='+enc(e.path),L.code,dest,e.name);n++;}U.toast('已存 '+n+' 個檔案到電腦');}catch(er){U.toast(er.message);}xferEnd();}}]});
+      try{for(const e of sel){xferName(e.name,sel.length,n);await api.phone_download(L.base+'/api/file?path='+enc(e.path),L.code,dest,e.name);n++;}U.toast('已存 '+n+' 個檔案到電腦');}catch(er){U.toast(er.message);}xferEnd();}},
+      {label:'上傳',k:'o',need:'file',run:sel=>cloudUpload(sel,L)}]});
   s.drop=async(files,dir)=>{let n=0;xferStart('電腦→手機',files.map(f=>({name:f.split(/[\\/]/).pop()})));for(const f of files){xferName(f.split(/[\\/]/).pop(),files.length,n);await api.phone_upload(L.base,L.code,dir,f);n++;}xferEnd();U.toast('已傳 '+n+' 個檔案到手機');};
   return s;
+}
+
+// ---------- 上傳雲端（透過 Google 雲端硬碟電腦版的同步資料夾） ----------
+async function cloudUpload(sel,phone){
+  const roots=await api.fs_driveRoots().catch(()=>[]);
+  if(!roots.length){U.toast('這台電腦沒有找到 Google 雲端硬碟電腦版，裝好並登入後才能上傳雲端');return;}
+  const root=roots[0];
+  const src=Object.assign(localSource(),{root,parent:p=>p===root?null:X.parentOf(p,root,SEP),crumbs:p=>X.crumbsOf(p,root,'雲端硬碟',SEP),canDrop:()=>true});
+  const dest=await X.pickFolder(src,root,'上傳到雲端硬碟');if(dest==null)return;
+  let n=0;xferStart(phone?'手機→雲端':'電腦→雲端',sel);
+  try{
+    if(phone){for(const e of sel){xferName(e.name,sel.length,n);await api.phone_download(phone.base+'/api/file?path='+enc(e.path),phone.code,dest,e.name);n++;}}
+    else{for(const e of sel){xferName(e.name,sel.length,n);await api.fs_copy([e.path],dest);n++;}}
+    U.toast('已上傳 '+n+' 個項目到雲端硬碟，由 Google 雲端硬碟電腦版同步');
+  }catch(er){U.toast(er.message);}
+  xferEnd();
 }
 
 // ---------- 傳輸進度 ----------
