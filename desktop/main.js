@@ -119,6 +119,7 @@ h('adb:trimCaches', (s) => A.trimCaches(s));
 h('adb:linkFiles', async (s) => { await A.forward(s, 'tcp:18686', 'tcp:8686'); if (S.info().on) await A.reverse(s, 'tcp:8688', 'tcp:8688'); return 'http://127.0.0.1:18686'; });
 h('adb:ips', (s) => A.phoneIps(s));
 h('adb:tcpip', (s) => A.tcpip(s));
+h('adb:grant', (s) => A.grantDebugSwitch(s));
 h('net:gateways', () => A.gateways());
 h('mirror:start', (s) => A.startMirror(s, pkt => { if (win) win.webContents.send('mirror:packet', pkt); }, msg => { if (win) win.webContents.send('mirror:end', msg); }));
 h('mirror:stop', () => A.stopMirror());

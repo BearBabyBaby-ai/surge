@@ -201,6 +201,7 @@ async function hotspotAuto(){
   for(const g of hsGws){if(state.devices.some(d=>d.serial===g+':5555'))continue;try{await api.adb_connect(g+':5555');}catch(e){}}
 }
 async function selectDevice(serial){
+  api.adb_grant(serial).catch(()=>{});
   if(!isWifi(serial))await hotspotPrep(serial);
   state.serial=serial; state.lanBase=null;
   state.dev=await api.adb_info(serial).catch(()=>({serial}));

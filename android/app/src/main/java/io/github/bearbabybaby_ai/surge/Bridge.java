@@ -152,7 +152,7 @@ public class Bridge {
             case "records": return records();
             case "copyText": copyText(a.getString("text")); return true;
             case "serverStart": return serverStart();
-            case "serverStop": act.stopService(new Intent(act, ServerService.class)); ServerService.code = null; return true;
+            case "serverStop": act.stopService(new Intent(act, ServerService.class)); ServerService.code = null; return debugOff();
             case "serverInfo": return serverInfo();
             case "pcDiscover": return pcDiscover();
             case "pcRequest": return pcRequest(a.getString("url"), a.optString("method", "GET"), a.optString("body", null), a.optString("code"));
@@ -696,6 +696,19 @@ public class Bridge {
     }
 
     // ---------- 讓電腦連線（手機當伺服器） ----------
+    /** 關閉「讓電腦讀取這支手機」時一起關掉 USB 偵錯與無線偵錯（需電腦端用 USB 授權過一次）。 */
+    JSONObject debugOff() throws Exception {
+        JSONObject o = new JSONObject();
+        boolean ok = true;
+        try {
+            android.content.ContentResolver cr = act.getContentResolver();
+            Settings.Global.putInt(cr, "adb_wifi_enabled", 0);
+            Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 0);
+        } catch (Exception e) { ok = false; }
+        o.put("debugOff", ok);
+        return o;
+    }
+
     JSONObject serverStart() throws Exception {
         Intent i = new Intent(act, ServerService.class);
         if (Build.VERSION.SDK_INT >= 26) act.startForegroundService(i); else act.startService(i);
