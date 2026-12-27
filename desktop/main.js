@@ -94,10 +94,10 @@ h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.g
 // ---------- Google 雲端硬碟（使用者自己的帳號） ----------
 h('gd:status', () => G.status());
 h('gd:login', () => G.login());
-h('gd:logout', () => G.logout());
-h('gd:req', (method, url, body) => G.req(method, url, body));
-h('gd:upload', async (p, parentId) => { await G.uploadPath(p, parentId); return true; });
-h('gd:uploadPhone', async (url, code, name, parentId) => {
+h('gd:logout', (who) => G.logout(who));
+h('gd:req', (who, method, url, body) => G.req(who, method, url, body));
+h('gd:upload', async (who, p, parentId) => { await G.uploadPath(who, p, parentId); return true; });
+h('gd:uploadPhone', async (who, url, code, name, parentId) => {
   const dir = path.join(app.getPath('temp'), 'surge-cloud'); fs.mkdirSync(dir, { recursive: true });
   const t = path.join(dir, Date.now() + '_' + name);
   await new Promise((ok, no) => {
@@ -109,10 +109,10 @@ h('gd:uploadPhone', async (url, code, name, parentId) => {
       res.pipe(w); w.on('finish', ok); w.on('error', no);
     }).on('error', no);
   });
-  try { await G.uploadFile(t, parentId, name); } finally { fs.rm(t, { force: true }, () => {}); }
+  try { await G.uploadFile(who, t, parentId, name); } finally { fs.rm(t, { force: true }, () => {}); }
   return true;
 });
-h('gd:download', (id, dest, name) => G.download(id, dest, name, F.unique));
+h('gd:download', (who, id, dest, name) => G.download(who, id, dest, name, F.unique));
 h('gd:open', (url) => { if (!/^https:\/\/(drive|docs)\.google\.com\//.test(url)) throw new Error('只能開啟 Google 雲端硬碟的連結'); shell.openExternal(url); return true; });
 
 // ---------- 檔案分析 ----------

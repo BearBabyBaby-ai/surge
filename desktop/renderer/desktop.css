@@ -150,3 +150,5 @@ table.dv tr:last-child td,table.dv tr:last-child th{border-bottom:0}
 .an-cloud .btn{height:36px;font-size:13px;max-width:240px}
 .an-cloud .btn.on{outline:2.5px solid var(--teal);outline-offset:1px}
 .an-cloud .cr-f{gap:6px}
+.an-cloud .cr-acct{display:flex;flex-wrap:wrap;gap:6px}
+.an-cloud .cr-acct .btn{height:32px}

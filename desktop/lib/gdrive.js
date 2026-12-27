@@ -11,17 +11,20 @@ const CLIENT_SECRET = (() => { try { return require('./gdrive-secret.json').secr
 const SCOPE = 'https://www.googleapis.com/auth/drive';
 
 let app, shell, safeStorage, onProgress = () => {};
-let refresh = null, access = null, accessExp = 0, email = null;
+let accts = []; // [{email, refresh, access, exp}]
+const find = e => accts.find(a => a.email === e);
 
 function file() { return path.join(app.getPath('userData'), 'gdrive.bin'); }
 function save() {
-  if (!refresh) { try { fs.unlinkSync(file()); } catch (e) {} return; }
-  const data = JSON.stringify({ refresh, email });
+  if (!accts.length) { try { fs.unlinkSync(file()); } catch (e) {} return; }
+  const data = JSON.stringify({ accounts: accts.map(a => ({ email: a.email, refresh: a.refresh })) });
   if (!safeStorage.isEncryptionAvailable()) throw new Error('這台電腦無法加密保存登入狀態');
   fs.writeFileSync(file(), safeStorage.encryptString(data));
 }
 function load() {
-  try { const o = JSON.parse(safeStorage.decryptString(fs.readFileSync(file()))); refresh = o.refresh; email = o.email; } catch (e) { refresh = null; email = null; }
+  try { const o = JSON.parse(safeStorage.decryptString(fs.readFileSync(file())));
+    accts = o.accounts ? o.accounts.map(a => ({ email: a.email, refresh: a.refresh })) : (o.refresh ? [{ email: o.email, refresh: o.refresh }] : []);
+  } catch (e) { accts = []; }
 }
 
 function request(method, url, headers, body) {
@@ -38,32 +41,33 @@ function request(method, url, headers, body) {
 function form(o) { return Object.entries(o).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&'); }
 function errText(t) { try { const o = JSON.parse(t); return (o.error && (o.error.message || o.error_description || o.error)) || o.error_description || t; } catch (e) { return t; } }
 
-async function token() {
-  if (access && Date.now() < accessExp - 60000) return access;
-  if (!refresh) throw new Error('請先登入 Google 雲端硬碟');
-  const body = form({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, refresh_token: refresh, grant_type: 'refresh_token' });
+async function token(who) {
+  const a = find(who);
+  if (!a) throw new Error('請先登入 Google 雲端硬碟');
+  if (a.access && Date.now() < a.exp - 60000) return a.access;
+  const body = form({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, refresh_token: a.refresh, grant_type: 'refresh_token' });
   const r = await request('POST', 'https://oauth2.googleapis.com/token', { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) }, body);
   if (r.status !== 200) {
-    if (/invalid_grant/.test(r.text)) { refresh = null; email = null; save(); throw new Error('Google 登入已失效，請重新登入'); }
+    if (/invalid_grant/.test(r.text)) { accts = accts.filter(x => x !== a); save(); throw new Error(a.email + ' 的 Google 登入已失效，請重新登入'); }
     throw new Error('Google 登入失敗：' + errText(r.text));
   }
-  const o = JSON.parse(r.text); access = o.access_token; accessExp = Date.now() + (o.expires_in || 3600) * 1000;
-  return access;
+  const o = JSON.parse(r.text); a.access = o.access_token; a.exp = Date.now() + (o.expires_in || 3600) * 1000;
+  return a.access;
 }
 
-async function api(method, url, body, extraHeaders) {
-  const h = Object.assign({ Authorization: 'Bearer ' + await token() }, extraHeaders || {});
+async function api(who, method, url, body, extraHeaders) {
+  const h = Object.assign({ Authorization: 'Bearer ' + await token(who) }, extraHeaders || {});
   if (body != null && !h['Content-Type']) { h['Content-Type'] = 'application/json; charset=utf-8'; }
   if (body != null) h['Content-Length'] = Buffer.byteLength(body);
   let r = await request(method, url, h, body);
-  if (r.status === 401) { access = null; h.Authorization = 'Bearer ' + await token(); r = await request(method, url, h, body); }
+  if (r.status === 401) { const a = find(who); if (a) a.access = null; h.Authorization = 'Bearer ' + await token(who); r = await request(method, url, h, body); }
   if (r.status >= 400) throw new Error(errText(r.text) || ('雲端硬碟錯誤 ' + r.status));
   return r;
 }
 
 module.exports = {
   init(a, s, ss, prog) { app = a; shell = s; safeStorage = ss; onProgress = prog || onProgress; load(); },
-  async status() { return refresh ? { email } : null; },
+  async status() { return { accounts: accts.map(a => a.email) }; },
 
   /** 開瀏覽器讓使用者自己登入、自己選帳號（PKCE + 本機回呼） */
   login() {
@@ -87,9 +91,11 @@ module.exports = {
           if (r.status !== 200) throw new Error('Google 登入失敗：' + errText(r.text));
           const o = JSON.parse(r.text);
           if (!o.refresh_token) throw new Error('Google 沒有給登入憑證，請再試一次');
-          refresh = o.refresh_token; access = o.access_token; accessExp = Date.now() + (o.expires_in || 3600) * 1000;
-          const a = await api('GET', 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
-          email = JSON.parse(a.text).user.emailAddress;
+          const ab = await request('GET', 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { Authorization: 'Bearer ' + o.access_token });
+          if (ab.status !== 200) throw new Error('讀不到這個帳號的雲端硬碟：' + errText(ab.text));
+          const email = JSON.parse(ab.text).user.emailAddress;
+          accts = accts.filter(x => x.email !== email);
+          accts.push({ email, refresh: o.refresh_token, access: o.access_token, exp: Date.now() + (o.expires_in || 3600) * 1000 });
           save();
           page('已登入 ' + email + '，可以關掉這個分頁回到 Surge。');
           finish(null, { email });
@@ -108,23 +114,24 @@ module.exports = {
     });
   },
 
-  async logout() {
-    const t = refresh; refresh = null; access = null; email = null; save();
-    if (t) { const body = form({ token: t }); try { await request('POST', 'https://oauth2.googleapis.com/revoke', { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) }, body); } catch (e) {} }
+  async logout(who) {
+    const a = find(who); if (!a) return true;
+    accts = accts.filter(x => x !== a); save();
+    const body = form({ token: a.refresh }); try { await request('POST', 'https://oauth2.googleapis.com/revoke', { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) }, body); } catch (e) {}
     return true;
   },
 
-  async req(method, url, body) {
+  async req(who, method, url, body) {
     if (!/^https:\/\/www\.googleapis\.com\/drive\/v3\//.test(url)) throw new Error('只允許連到 Google 雲端硬碟');
-    const r = await api(method, url, body);
+    const r = await api(who, method, url, body);
     return r.text;
   },
 
   /** 上傳一個檔案（續傳式），回傳雲端檔案 */
-  async uploadFile(local, parentId, name) {
+  async uploadFile(who, local, parentId, name) {
     const st = fs.statSync(local); name = name || path.basename(local);
     const meta = JSON.stringify({ name, parents: [parentId] });
-    const r = await api('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size', meta, { 'X-Upload-Content-Length': String(st.size) });
+    const r = await api(who, 'POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size', meta, { 'X-Upload-Content-Length': String(st.size) });
     const loc = r.headers.location;
     const out = await new Promise((ok, no) => {
       const u = new URL(loc);
@@ -142,18 +149,18 @@ module.exports = {
   },
 
   /** 上傳檔案或整個資料夾（資料夾會在雲端建立同名資料夾） */
-  async uploadPath(local, parentId, onEach) {
+  async uploadPath(who, local, parentId, onEach) {
     const st = fs.statSync(local);
-    if (!st.isDirectory()) { if (onEach) onEach(path.basename(local)); return this.uploadFile(local, parentId); }
-    const r = await api('POST', 'https://www.googleapis.com/drive/v3/files?fields=id', JSON.stringify({ name: path.basename(local), mimeType: 'application/vnd.google-apps.folder', parents: [parentId] }));
+    if (!st.isDirectory()) { if (onEach) onEach(path.basename(local)); return this.uploadFile(who, local, parentId); }
+    const r = await api(who, 'POST', 'https://www.googleapis.com/drive/v3/files?fields=id', JSON.stringify({ name: path.basename(local), mimeType: 'application/vnd.google-apps.folder', parents: [parentId] }));
     const id = JSON.parse(r.text).id;
-    for (const n of fs.readdirSync(local)) await this.uploadPath(path.join(local, n), id, onEach);
+    for (const n of fs.readdirSync(local)) await this.uploadPath(who, path.join(local, n), id, onEach);
     return { id };
   },
 
-  async download(id, dest, name, unique) {
+  async download(who, id, dest, name, unique) {
     const t = unique(dest, name);
-    const at = await token();
+    const at = await token(who);
     await new Promise((ok, no) => {
       const get = (url, n) => {
         const u = new URL(url);

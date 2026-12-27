@@ -4,7 +4,24 @@ const U=window.SUI, X=window.SExplorer, api=window.surge;
 const $=s=>document.querySelector(s), enc=encodeURIComponent;
 let SEP='\\';
 const GD=window.GD;
-GD.init({status:()=>api.gd_status(),login:()=>api.gd_login(),logout:()=>api.gd_logout(),req:(m,u,b)=>api.gd_req(m,u,b),openLink:u=>api.gd_open(u).catch(er=>U.toast(er.message))});
+// 多個 Google 帳號：ACC 是這台電腦登入過的帳號，cur 是目前操作的帳號
+let ACC=[], cur=null;
+GD.init({
+  status:async()=>{const r=await api.gd_status();ACC=(r&&r.accounts)||[];if(!ACC.includes(cur))cur=ACC[0]||null;return cur?{email:cur}:null;},
+  login:async()=>{const r=await api.gd_login();cur=r.email;const st=await api.gd_status();ACC=st.accounts||[];return {email:cur};},
+  logout:async()=>{await api.gd_logout(cur);cur=null;},
+  req:(m,u,b)=>api.gd_req(cur,m,u,b),openLink:u=>api.gd_open(u).catch(er=>U.toast(er.message))});
+async function setAcct(e){cur=e;await GD.status();}
+/** 有多個帳號時先選帳號；回傳 false 表示取消 */
+function chooseAcct(title){return new Promise(res=>{
+  if(ACC.length<=1){res(true);return;}
+  let done=false;
+  const sh=U.sheet('<h3>'+U.ic('upload','#0b7285',20)+U.esc(title)+'</h3><div class="pick-list">'+ACC.map(e=>'<div class="row" data-e="'+U.esc(e)+'">'+U.bubble('upload','c',32,17)+'<span class="ell" style="flex:1;font-size:14px">'+U.esc(e)+'</span>'+(e===cur?'<span class="pill k-g">目前</span>':'')+'</div>').join('')+'</div><div class="grid2"><button class="btn out" data-a="no">取消</button><button class="btn k-c" data-a="add">新增帳號</button></div>',()=>{if(!done)res(false);});
+  sh.node.addEventListener('click',async e=>{const r=e.target.closest('[data-e]');if(r){done=true;sh.close();await setAcct(r.dataset.e);renderSide();res(true);return;}
+    const a=e.target.closest('[data-a]');if(!a)return;
+    if(a.dataset.a==='no'){sh.close();return;}
+    if(a.dataset.a==='add'){done=true;sh.close();try{const d=U.busy('請在開啟的瀏覽器登入 Google…');try{await GD.login();}finally{d();}renderSide();res(true);}catch(er){U.toast(er.message);res(false);}}});
+});}
 GD.status().then(()=>renderSide&&renderSide());
 const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:null,firstSeen:{}};
 
@@ -47,15 +64,16 @@ function phoneSource(){
 async function cloudUpload(sel,phone,move){
   if(!sel.length)return false;
   if(!await GD.ensure())return false;
+  if(!await chooseAcct(move?'移到哪個 Google 帳號':'上傳到哪個 Google 帳號'))return false;
   renderSide();
   if(move&&!await U.confirmBox('移到雲端？',(sel.length===1?sel[0].name:'共 '+sel.length+' 個項目')+'：上傳到你選的雲端硬碟資料夾，確認上傳成功後會刪除電腦上的原檔。','選資料夾'))return false;
-  const dest=await GD.pickFolder(move?'移到 Google 雲端硬碟':'上傳到 Google 雲端硬碟');if(dest==null)return false;
+  const dest=await GD.pickFolder((move?'移到 ':'上傳到 ')+cur);if(dest==null)return false;
   const pid=GD.idOf(dest);
   let n=0, ok=[];xferStart(phone?'手機→雲端':'電腦→雲端',sel);
   try{
     for(const e of sel){xferName(e.name,sel.length,n);
-      if(phone)await api.gd_uploadPhone(phone.base+'/api/file?path='+enc(e.path),phone.code,e.name,pid);
-      else await api.gd_upload(e.path,pid);
+      if(phone)await api.gd_uploadPhone(cur,phone.base+'/api/file?path='+enc(e.path),phone.code,e.name,pid);
+      else await api.gd_upload(cur,e.path,pid);
       ok.push(e.path);n++;}
     if(move&&ok.length)await api.fs_destroy(ok);
     U.toast((move?'已移到雲端 ':'已上傳 ')+n+' 個項目');
@@ -69,7 +87,7 @@ function cloudSource(){
     const dl=(await api.fs_special()).find(x=>x.label==='下載');
     const dest=await X.pickFolder(localSource(),dl?dl.path:'','下載到電腦');if(dest==null)return;
     const list=sel.filter(e=>!e.gdoc);let n=0;xferStart('雲端→電腦',list);
-    try{for(const e of list){xferName(e.name,list.length,n);await api.gd_download(e.id,dest,e.name);n++;}U.toast('已下載 '+n+' 個檔案'+(docs.length?'（Google 文件類 '+docs.length+' 個略過）':''));}catch(er){U.toast(er.message);}
+    try{for(const e of list){xferName(e.name,list.length,n);await api.gd_download(cur,e.id,dest,e.name);n++;}U.toast('已下載 '+n+' 個檔案'+(docs.length?'（Google 文件類 '+docs.length+' 個略過）':''));}catch(er){U.toast(er.message);}
     xferEnd();}}]});
 }
 
@@ -99,7 +117,7 @@ function setExplorer(kind,path){
   exSrcKind=kind; if(ex)ex.destroy();
   const src=kind==='phone'?phoneSource():kind==='cloud'?cloudSource():localSource();
   ex=new X.Explorer($('#ex-host'),{source:src,path,desktop:true,prefsKey:'desk-'+kind,defaultView:'detail',onPath:()=>markSide()});
-  $('#ex-title').innerHTML=kind==='cloud'?U.bubble('upload','c',34,18)+'Google 雲端硬碟（'+U.esc((GD.user()||{}).email||'')+'）':U.bubble(kind==='phone'?'phone':'fold',kind==='phone'?'g':'y',34,18)+(kind==='phone'?'手機檔案（'+U.esc(state.link.name)+'）':'檔案總管');
+  $('#ex-title').innerHTML=kind==='cloud'?U.bubble('upload','c',34,18)+'Google 雲端硬碟（'+U.esc(cur||'')+'）':U.bubble(kind==='phone'?'phone':'fold',kind==='phone'?'g':'y',34,18)+(kind==='phone'?'手機檔案（'+U.esc(state.link.name)+'）':'檔案總管');
   const hint=$('#ex-hint');if(hint)hint.textContent=kind==='cloud'?'雙擊檔案用瀏覽器開啟；刪除會移到雲端硬碟的垃圾桶':'可把檔案直接拖進來';
   markSide();
 }
@@ -113,18 +131,22 @@ async function renderSide(){
   if(state.link){const r=state.link.root;
     h+='<div class="dev">'+U.ic('phone','currentColor',18)+'手機（'+U.esc(state.link.name)+'）</div>';
     [['內部儲存',''],['DCIM','/DCIM'],['Camera','/DCIM/Camera'],['Download','/Download'],['Documents','/Documents'],['Pictures','/Pictures'],['Music','/Music'],['Movies','/Movies']].forEach(x=>{h+='<button class="it2" data-k="phone" data-p="'+U.esc(r+x[1])+'">'+U.ic('fold',x[1]?'#e8a317':'#0f6f5f',18)+x[0]+'</button>';});}
-  const gu=GD.user();
   h+='<div class="dev cloud">'+U.ic('upload','currentColor',18)+'Google 雲端硬碟</div>';
-  if(gu){h+='<button class="it2" data-k="cloud" data-p="root">'+U.ic('fold','#0b7285',18)+'<span class="dr"><span>我的雲端硬碟</span><span class="dsub ell">'+U.esc(gu.email||'')+'</span></span></button><button class="it2" data-a="gdout">'+U.ic('x','#b02a2a',18)+'登出</button>';}
-  else h+='<button class="it2" data-a="gdin">'+U.ic('plus','#0b7285',18)+'登入 Google 雲端硬碟</button>';
+  ACC.forEach(e=>{h+='<button class="it2" data-k="cloud" data-p="root" data-acct="'+U.esc(e)+'">'+U.ic('fold','#0b7285',18)+'<span class="dr"><span>我的雲端硬碟</span><span class="dsub ell">'+U.esc(e)+'</span></span></button>';});
+  h+='<button class="it2" data-a="gdin">'+U.ic('plus','#0b7285',18)+(ACC.length?'新增 Google 帳號':'登入 Google 雲端硬碟')+'</button>';
+  if(ACC.length)h+='<button class="it2" data-a="gdout">'+U.ic('x','#b02a2a',18)+'登出帳號</button>';
   side.innerHTML=h;
   side.onclick=async e=>{const b=e.target.closest('.it2');if(!b)return;
-    if(b.dataset.a==='gdin'){try{const done=U.busy('請在開啟的瀏覽器登入 Google…');try{await GD.login();}finally{done();}U.toast('已登入 '+GD.user().email);renderSide();setExplorer('cloud','root');}catch(er){U.toast(er.message);}return;}
-    if(b.dataset.a==='gdout'){if(!await U.confirmBox('登出 Google 雲端硬碟？','登出後這台電腦不再保留登入狀態，雲端上的檔案不受影響。','登出'))return;await GD.logout();if(exSrcKind==='cloud')setExplorer('local','');renderSide();U.toast('已登出');return;}
+    if(b.dataset.a==='gdin'){try{const done=U.busy('請在開啟的瀏覽器登入 Google…');try{await GD.login();}finally{done();}U.toast('已登入 '+cur);renderSide();setExplorer('cloud','root');}catch(er){U.toast(er.message);}return;}
+    if(b.dataset.a==='gdout'){
+      let who=cur;if(ACC.length>1){if(!await chooseAcct('要登出哪個帳號'))return;who=cur;}
+      if(!await U.confirmBox('登出 '+who+'？','登出後這台電腦不再保留這個帳號的登入狀態，雲端上的檔案不受影響。','登出'))return;
+      await GD.logout();await GD.status();if(exSrcKind==='cloud')setExplorer('local','');renderSide();U.toast('已登出 '+who);return;}
+    if(b.dataset.acct){await setAcct(b.dataset.acct);setExplorer('cloud','root');return;}
     if(b.dataset.k!==exSrcKind)setExplorer(b.dataset.k,b.dataset.p);else ex.go(b.dataset.p);};
   markSide();
 }
-function markSide(){document.querySelectorAll('#side .it2').forEach(b=>b.classList.toggle('on',ex&&b.dataset.k===exSrcKind&&b.dataset.p===ex.path));}
+function markSide(){document.querySelectorAll('#side .it2').forEach(b=>b.classList.toggle('on',!!ex&&b.dataset.k===exSrcKind&&b.dataset.p===ex.path&&(!b.dataset.acct||b.dataset.acct===cur)));}
 
 // ---------- 檔案分析（本機磁碟、資料夾、Google 雲端硬碟） ----------
 let anInit=false, anRoot=null, anPath=null, anNode=null, hits=[], anSel=null, scanning=false;
@@ -189,11 +211,13 @@ async function showCloudRoot(){
   let es;try{es=await GD.list('root');}catch(er){row.innerHTML='<span class="mut">'+U.esc(er.message)+'</span>';return;}
   const col=new Intl.Collator('zh-Hant',{numeric:true});
   const ds=es.filter(e=>e.dir).sort((a,b)=>col.compare(a.name,b.name)), fs=es.filter(e=>!e.dir).sort((a,b)=>col.compare(a.name,b.name));
-  row.innerHTML='<div class="cr-head">'+U.ic('upload','#5f3dc4',16)+'<span>我的雲端硬碟（'+U.esc((GD.user()||{}).email||'')+'）｜資料夾 '+ds.length+' 個、檔案 '+fs.length+' 個</span><span class="mut">點資料夾分析那個資料夾</span></div>'+
+  row.innerHTML=(ACC.length>1?'<div class="cr-acct">'+ACC.map(e=>'<button class="btn '+(e===cur?'k-c on':'out')+'" data-acct="'+U.esc(e)+'">'+U.esc(e)+'</button>').join('')+'</div>':'')+
+    '<div class="cr-head">'+U.ic('upload','#5f3dc4',16)+'<span>我的雲端硬碟（'+U.esc(cur||'')+'）｜資料夾 '+ds.length+' 個、檔案 '+fs.length+' 個</span><span class="mut">點資料夾分析那個資料夾</span></div>'+
     '<div class="cr-list"><button class="btn k-p" data-all="1">'+U.ic('chart','currentColor',16)+'整個雲端硬碟</button>'+
     ds.map(e=>'<button class="btn k-y" data-id="'+U.esc(e.id)+'" data-n="'+U.esc(e.name)+'">'+U.ic('fold','currentColor',16)+'<span class="ell">'+U.esc(e.name)+'</span></button>').join('')+
     fs.map((e,i)=>{const t=U.TYPE[e.type]||U.TYPE.other;return '<button class="btn out cr-f" data-f="'+i+'">'+U.bubble(t[0],t[1],20,11)+'<span class="ell">'+U.esc(e.name)+'</span><span class="mut">'+U.size(e.size)+'</span></button>';}).join('')+'</div>';
-  row.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  row.onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.acct){if(b.dataset.acct!==cur){await setAcct(b.dataset.acct);renderSide();showCloudRoot();}return;}
     if(b.dataset.f!=null){const it=fs[+b.dataset.f];anMode='cloud';anPick.clear();selectItem(Object.assign({},it,{path:'root/'+it.id}));return;}
     row.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     if(b.dataset.all)startCloud(null);else startCloud(b.dataset.id,b.dataset.n);};
@@ -265,7 +289,7 @@ async function runAn(k,items){
     if(!list.length){U.toast('Google 文件、試算表這類檔案請直接開啟');return;}
     const dl=(await api.fs_special()).find(x=>x.label==='下載');const dest=await X.pickFolder(localSource(),dl?dl.path:'','下載到電腦');if(dest==null)return;
     let n=0;xferStart('雲端→電腦',list);
-    try{for(const i of list){xferName(i.name,list.length,n);await api.gd_download(i.id,dest,i.name);n++;}U.toast('已下載 '+n+' 個檔案'+(skip?'（Google 文件類 '+skip+' 個請直接開啟）':''));}catch(er){U.toast(er.message);}
+    try{for(const i of list){xferName(i.name,list.length,n);await api.gd_download(cur,i.id,dest,i.name);n++;}U.toast('已下載 '+n+' 個檔案'+(skip?'（Google 文件類 '+skip+' 個請直接開啟）':''));}catch(er){U.toast(er.message);}
     xferEnd();}
   else if(k==='del'){if(!real.length)return;
     const msg=real.length===1?real[0].name:'共 '+real.length+' 個項目';
