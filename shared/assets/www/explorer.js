@@ -80,7 +80,7 @@ Explorer.prototype.toggleFind=function(){const on=!this.ex.classList.contains('s
 Explorer.prototype.setMulti=function(on){this.multi=on;if(!on)this.sel.clear();this.ex.classList.toggle('multi',on);const b=this.ex.querySelector('.ex-sv .multi');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);this.render(true);};
 Explorer.prototype.selectAll=function(){const all=this.shown.length&&this.shown.every(e=>this.sel.has(e.path));this.sel.clear();if(!all)this.shown.forEach(e=>this.sel.add(e.path));this.paintSel();};
 Explorer.prototype.up=function(){if(this.deep){this.deep=null;this.render();return true;}const p=this.src.parent(this.path);if(p==null)return false;this.go(p);return true;};
-Explorer.prototype.back=function(){if(this.multi||this.sel.size){this.setMulti(false);return true;}if(this.q||this.deep){this.search.value='';this.q='';this.deep=null;this.render();return true;}return this.up();};
+Explorer.prototype.back=function(){if(this.multi&&!this.opt.desktop&&!this.q&&!this.deep&&this.path!==this.src.root&&this.up())return true;if(this.multi||this.sel.size){this.setMulti(false);return true;}if(this.q||this.deep){this.search.value='';this.q='';this.deep=null;this.render();return true;}return this.up();};
 Explorer.prototype.go=function(p){this.path=p;this.sel.clear();this.q='';this.deep=null;this.search.value='';this.load();if(this.opt.onPath)this.opt.onPath(p);};
 Explorer.prototype.load=async function(keepScroll){
   const path=this.path, st=keepScroll?this.body.scrollTop:0;
@@ -183,7 +183,8 @@ Explorer.prototype.onItem=function(ev,dbl){
     this.sel.clear();this.sel.add(e.path);this.anchor=i;this.paintSel();return;
   }
   if(dbl)return;
-  if(this.multi){this.toggle(e.path);return;}
+  // 手機多選時：點資料夾是打開（點左邊勾選框才是選資料夾），點檔案是勾選
+  if(this.multi){if(e.dir&&!ev.target.closest('.chk,.ck')){this.go(e.path);return;}this.toggle(e.path);return;}
   this.openEntry(e);
 };
 Explorer.prototype.longPress=function(i){const e=this.shown[i];if(!e)return;if(!this.multi)this.setMulti(true);this.sel.add(e.path);this.paintSel();if(navigator.vibrate)navigator.vibrate(18);};
