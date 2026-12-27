@@ -120,6 +120,7 @@ h('adb:linkFiles', async (s) => { await A.forward(s, 'tcp:18686', 'tcp:8686'); i
 h('adb:ips', (s) => A.phoneIps(s));
 h('adb:tcpip', (s) => A.tcpip(s));
 h('adb:grant', (s) => A.grantDebugSwitch(s));
+h('adb:surgeOn', (s) => A.surgeOn(s));
 h('net:gateways', () => A.gateways());
 h('mirror:start', (s) => A.startMirror(s, pkt => { if (win) win.webContents.send('mirror:packet', pkt); }, msg => { if (win) win.webContents.send('mirror:end', msg); }));
 h('mirror:stop', () => A.stopMirror());

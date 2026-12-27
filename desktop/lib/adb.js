@@ -59,6 +59,8 @@ async function reverse(serial, remote, local) { try { await run(['-s', serial, '
 async function phoneIps(serial) { try { const o = await sh(serial, 'ip -4 -o addr show'); return [...o.matchAll(/inet (\d+\.\d+\.\d+\.\d+)/g)].map(m => m[1]).filter(ip => !ip.startsWith('127.')); } catch (e) { return []; } }
 // 讓手機 Surge 能在關閉「讓電腦讀取這支手機」時自己關偵錯
 async function grantDebugSwitch(serial) { try { await sh(serial, 'pm grant io.github.bearbabybaby_ai.surge android.permission.WRITE_SECURE_SETTINGS'); return { ok: true }; } catch (e) { return { ok: false, err: String(e.message || e) }; } }
+// 手機 Surge 的「讓電腦讀取這支手機」有沒有開（沒開或沒裝 Surge 就不給電腦看）
+async function surgeOn(serial) { try { const o = await sh(serial, 'dumpsys activity services io.github.bearbabybaby_ai.surge'); return /ServerService/.test(o); } catch (e) { return null; } }
 async function tcpip(serial) { return run(['-s', serial, 'tcpip', '5555'], { timeout: 15000 }); }
 async function gateways() {
   return new Promise(ok => {
@@ -162,4 +164,4 @@ function control(c) {
 function cleanup(m) { try { m.ctl && m.ctl.destroy(); } catch (e) {} try { m.sock && m.sock.destroy(); } catch (e) {} try { m.proc && m.proc.kill(); } catch (e) {} unforward(m.serial, 'tcp:' + m.port); }
 async function stopMirror() { const m = mirror; mirror = null; if (!m) return; m.stopped = true; cleanup(m); }
 
-module.exports = { init, run, devices, devInfo, pair, connect, disconnect, mdnsConnectPort, forward, unforward, reverse, trimCaches, phoneIps, tcpip, gateways, grantDebugSwitch, startMirror, stopMirror, control, get adbPath() { return ADB; } };
+module.exports = { init, run, devices, devInfo, pair, connect, disconnect, mdnsConnectPort, forward, unforward, reverse, trimCaches, phoneIps, tcpip, gateways, grantDebugSwitch, surgeOn, startMirror, stopMirror, control, get adbPath() { return ADB; } };

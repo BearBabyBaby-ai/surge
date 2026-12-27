@@ -176,6 +176,11 @@ async function poll(){
     // 手機關掉熱點或網路後，斷線的無線裝置直接移除，不再顯示
     ds.filter(d=>d.wifi&&d.state!=='device'&&d.state!=='unauthorized').forEach(d=>{api.adb_disconnect(d.serial).catch(()=>{});delete state.firstSeen[d.serial];});
     ds=ds.filter(d=>d.state==='device'||d.state==='unauthorized');
+    // 手機 Surge 沒開「讓電腦讀取這支手機」就不顯示、不能投影
+    const on=await Promise.all(ds.map(d=>d.state==='device'?api.adb_surgeOn(d.serial).catch(()=>null):Promise.resolve(true)));
+    state.hiddenOff=ds.filter((d,i)=>on[i]===false).length;
+    if(state.serial&&ds.some((d,i)=>d.serial===state.serial&&on[i]===false)){U.toast('手機已關閉「讓電腦讀取這支手機」，連線中斷');ds=ds.filter((d,i)=>on[i]!==false);state.devices=ds;disconnect(true);return;}
+    ds=ds.filter((d,i)=>on[i]!==false);
     state.devices=ds;ds.forEach(d=>{if(!state.firstSeen[d.serial])state.firstSeen[d.serial]=Date.now();});
     if(state.lanBase&&!state.serial&&state.link)lanAlive();
     if(state.serial&&!ds.some(d=>d.serial===state.serial&&d.state==='device')){U.toast('手機連線已中斷');disconnect(true);}
@@ -241,7 +246,7 @@ function renderPhone(){
     '<div class="panel glass" style="flex:1 1 480px"><div style="display:flex;justify-content:space-between;align-items:center"><h2>'+U.bubble('fold','o',34,18)+'只用檔案共用</h2><button class="btn pri" id="lan-find" style="height:38px">'+U.ic('search','currentColor',16)+'搜尋手機</button></div><span class="hint">不投影、只讀手機檔案時用。手機 Surge 要先開啟「讓電腦讀取這支手機」。</span><div id="lan-list" style="display:flex;flex-direction:column;gap:6px"></div></div>'+
    '</div></div></div>';
   $('#usb-go').onclick=()=>{const usb=state.devices.filter(d=>!d.wifi);const ok=usb.find(d=>d.state==='device');
-    if(ok)selectDevice(ok.serial);else if(usb.some(d=>d.state==='unauthorized'))U.toast('請在手機上按「允許」USB 偵錯');else U.toast('沒有偵測到手機：請確認已開啟 USB 偵錯並插上線');};
+    if(ok)selectDevice(ok.serial);else if(usb.some(d=>d.state==='unauthorized'))U.toast('請在手機上按「允許」USB 偵錯');else U.toast(state.hiddenOff?'手機 Surge 請先開啟「讓電腦讀取這支手機」':'沒有偵測到手機：請確認已開啟 USB 偵錯並插上線');};
   $('#w-go').onclick=pairConnect;
   srvCard(); updateConnectDevices();
   $('#lan-find').onclick=lanFind;
@@ -250,7 +255,7 @@ function updateConnectDevices(){
   const chip=$('#usb-chip'); if(!chip)return;
   const usb=state.devices.filter(d=>!d.wifi);
   const ok=usb.find(d=>d.state==='device'), un=usb.find(d=>d.state==='unauthorized');
-  chip.textContent=ok?'已偵測到 '+(ok.model||'手機'):un?'請在手機上按「允許」':'尚未偵測到手機';
+  chip.textContent=ok?'已偵測到 '+(ok.model||'手機'):un?'請在手機上按「允許」':state.hiddenOff?'手機 Surge 請先開啟「讓電腦讀取這支手機」':'尚未偵測到手機';
   const t=$('#dev-table');
   const rows=state.devices.slice().sort((a,b)=>(state.firstSeen[b.serial]||0)-(state.firstSeen[a.serial]||0));
   t.innerHTML=rows.length?'<table class="dv"><thead><tr><th style="width:28%">裝置</th><th style="width:18%">連線方式</th><th style="width:26%">最後連線</th><th style="width:28%">操作</th></tr></thead><tbody>'+

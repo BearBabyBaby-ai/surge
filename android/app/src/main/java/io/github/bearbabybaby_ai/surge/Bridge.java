@@ -154,6 +154,7 @@ public class Bridge {
             case "serverStart": return serverStart();
             case "serverStop": act.stopService(new Intent(act, ServerService.class)); ServerService.code = null; return debugOff();
             case "serverInfo": return serverInfo();
+            case "openDevSettings": act.startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true;
             case "pcDiscover": return pcDiscover();
             case "pcRequest": return pcRequest(a.getString("url"), a.optString("method", "GET"), a.optString("body", null), a.optString("code"));
             case "pcDownload": return pcDownload(a.getString("url"), a.getString("name"), a.optString("code"), a.optString("dir"));
