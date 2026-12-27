@@ -219,7 +219,7 @@ async function hotspotAuto(){
 }
 async function selectDevice(serial){
   api.adb_grant(serial).then(r=>{if(!r||r.ok)return;const e=r.err||'';
-    U.toast(/Unknown package/i.test(e)?'手機還沒裝 Surge，無法設定自動關閉偵錯':/not a changeable|has not requested/i.test(e)?'手機 Surge 版本太舊，請更新後再按一次連線':'手機擋下自動關閉偵錯的授權：'+e.replace(/\s+/g,' ').slice(0,160));}).catch(()=>{});
+    if(/Unknown package/i.test(e))U.toast('手機還沒裝 Surge，無法設定自動關閉偵錯');else if(/not a changeable|has not requested/i.test(e))U.toast('手機 Surge 版本太舊，請更新後再按一次連線');}).catch(()=>{});
   if(!isWifi(serial))await hotspotPrep(serial);
   state.serial=serial; state.lanBase=null;
   state.dev=await api.adb_info(serial).catch(()=>({serial}));
