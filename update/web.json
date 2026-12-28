@@ -7,8 +7,8 @@
    "shared": "shared/assets/www/"
   },
   "files": {
-   "renderer/desktop.css": "635c83e2be78f671e3429d4e046a1df6eb17bc0c401337348ac866b2cc646816",
-   "renderer/desktop.js": "312e4a675ad1d812ae6b759b8a4a2e8103ad10ce5500028062349844ac4fc94f",
+   "renderer/desktop.css": "e61bb23e7118ecca763d9ee048bf9c0824b93db3011ba484871b6a4982888415",
+   "renderer/desktop.js": "f77067b42b020a6a044525a4468cb73875599a28a750dec7e4b7a8162b316b45",
    "renderer/index.html": "aa11c06ede3faa5af6596bd284a321d4355b6e57d6997c0bfc9fbb7e0ddf4fad",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
