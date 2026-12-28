@@ -54,10 +54,19 @@ jobs:
           npm install --no-audit --no-fund
           npm run dist
           copy dist\surge-setup.exe ..\surge-setup.exe
+      - name: 打包外出版安裝檔（未簽章；搜尋只找使用者資料夾和 D 槽）
+        working-directory: desktop
+        shell: pwsh
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: |
+          npx electron-builder --win nsis --x64 --publish never '-c.extraMetadata.surgeEdition=outdoor' '-c.appId=io.github.bearbabybaby_ai.surge.outdoor' '-c.productName=Surge 外出版' '-c.executableName=SurgeOutdoor' '-c.nsis.shortcutName=Surge 外出版' '-c.artifactName=surge-outdoor-setup.${ext}'
+          Copy-Item dist\surge-outdoor-setup.exe ..\surge-outdoor-setup.exe
       - name: 發佈 desktop-build
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-build
           name: 電腦版安裝檔（未簽章）
           prerelease: true
-          files: surge-setup.exe
+          files: |
+            surge-setup.exe
+            surge-outdoor-setup.exe

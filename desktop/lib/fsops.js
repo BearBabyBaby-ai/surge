@@ -71,21 +71,43 @@ async function list(app, p, hidden) {
   return out;
 }
 
-async function search(app, p, q, limitMs) {
-  const k = q.toLowerCase(); const out = [];
-  const roots = p ? [p] : (await root(app)).map(e => e.path);
-  const end = Date.now() + (limitMs || 120000);
+// 系統用的副檔名：原本版搜尋預設排除
+const SYS_EXT = new Set(['dll', 'sys', 'drv', 'ocx', 'cpl', 'mui', 'nls', 'tlb', 'ax', 'efi', 'cat', 'manifest', 'mum', 'pdb', 'etl', 'evtx', 'blf', 'regtrans-ms', 'log', 'tmp', 'temp', 'ini', 'dat', 'cache', 'pf', 'msp', 'lock']);
+let searchSeq = 0;
+function stopSearch() { searchSeq++; return true; }
+/**
+ * 檔案總管搜尋（不管目前在哪個資料夾）
+ * 原本版：全部磁碟，排除系統用的副檔名
+ * 外出版：C 槽使用者的桌面、下載、文件、圖片、影片、音樂 ＋ D 槽
+ */
+async function search(app, p, q, edition) {
+  const k = q.toLowerCase(); const out = []; const seen = new Set();
+  const my = ++searchSeq;
+  const outdoor = edition === 'outdoor';
+  let roots;
+  if (outdoor) {
+    roots = ['desktop', 'downloads', 'documents', 'pictures', 'videos', 'music'].map(n => { try { return app.getPath(n); } catch (e) { return null; } }).filter(x => x && fs.existsSync(x));
+    if (isWin && fs.existsSync('D:\\')) roots.push('D:\\');
+  } else roots = drives();
   async function walk(d, depth) {
-    if (depth > 30 || Date.now() > end) return;
+    if (depth > 40 || my !== searchSeq) return;
     let names; try { names = await fsp.readdir(d, { withFileTypes: true }); } catch (e) { return; }
     for (const n of names) {
-      if (n.name.startsWith('.') || n.name === '$RECYCLE.BIN' || n.name === 'System Volume Information') continue;
-      const full = path.join(d, n.name);
-      if (n.name.toLowerCase().includes(k)) { const e = await entry(full, n.name); if (e) out.push(e); }
-      if (n.isDirectory()) await walk(full, depth + 1);
+      if (my !== searchSeq) return;
+      if (n.isSymbolicLink() || n.name.startsWith('.') || n.name === '$RECYCLE.BIN' || n.name === 'System Volume Information') continue;
+      const full = path.join(d, n.name), isDir = n.isDirectory();
+      if (n.name.toLowerCase().includes(k)) {
+        const ext = isDir ? '' : (n.name.lastIndexOf('.') > 0 ? n.name.slice(n.name.lastIndexOf('.') + 1).toLowerCase() : '');
+        if (!(!outdoor && SYS_EXT.has(ext)) && !seen.has(full.toLowerCase())) { const e = await entry(full, n.name); if (e) { e.loc = d; seen.add(full.toLowerCase()); out.push(e); } }
+      }
+      if (isDir) await walk(full, depth + 1);
     }
   }
-  for (const r of roots) await walk(r, 0);
+  for (const r of roots) {
+    // 已經在前一個範圍裡的就不重複搜
+    if (roots.some(o => o !== r && r.toLowerCase().startsWith(o.toLowerCase().replace(/[\\/]*$/, path.sep)))) continue;
+    await walk(r, 0);
+  }
   return out;
 }
 
@@ -134,4 +156,4 @@ function driveRoots() {
   return out;
 }
 
-module.exports = { driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };
+module.exports = { stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };

@@ -75,7 +75,10 @@ h('opt:p2p', off => O.p2pSet(off));
 
 // ---------- 本機檔案 ----------
 h('fs:list', (p) => F.list(app, p));
-h('fs:search', (p, q) => F.search(app, p, q));
+// 版本：原本版（main）或外出版（outdoor），打包時寫進 package.json 的 surgeEdition
+const EDITION = (() => { try { return require('./package.json').surgeEdition || 'main'; } catch (e) { return 'main'; } })();
+h('fs:search', (p, q) => F.search(app, p, q, EDITION));
+h('fs:searchStop', () => F.stopSearch());
 h('fs:mkdir', (d, n) => F.mkdir(d, n));
 h('fs:rename', (p, n) => F.rename(p, n));
 h('fs:delete', (ps) => F.remove(shell, ps, true));
@@ -88,7 +91,7 @@ h('fs:root', () => F.root(app));
 h('fs:special', () => F.special(app));
 h('fs:driveRoots', () => F.driveRoots());
 h('fs:pickDir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
-h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.getVersion() }));
+h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.getVersion(), edition: EDITION }));
 
 
 // ---------- Google 雲端硬碟（使用者自己的帳號） ----------

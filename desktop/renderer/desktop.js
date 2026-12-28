@@ -2,7 +2,7 @@
 (function(){
 const U=window.SUI, X=window.SExplorer, api=window.surge;
 const $=s=>document.querySelector(s), enc=encodeURIComponent;
-let SEP='\\';
+let SEP='\\', EDITION='main';
 const GD=window.GD;
 // 多個 Google 帳號：ACC 是這台電腦登入過的帳號，cur 是目前操作的帳號
 let ACC=[], cur=null;
@@ -31,9 +31,14 @@ function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
 
 // ---------- 來源 ----------
+/** 檔案總管搜尋：原本版搜全部磁碟（排除系統副檔名）；外出版搜使用者六個資料夾加 D 槽。搜尋中可按停止，停止時列出已找到的 */
+async function localSearch(q){
+  const t=setTimeout(()=>{const b=document.querySelector('.busy > div');if(b&&!b.querySelector('.bstop')){const btn=U.el('<button class="btn out bstop" style="height:34px;margin-left:8px">停止</button>');btn.onclick=()=>api.fs_searchStop();b.appendChild(btn);}},50);
+  try{return await api.fs_search('',q);}finally{clearTimeout(t);}
+}
 function localSource(){
   const s={root:'',sep:SEP,trash:true,
-    list:p=>api.fs_list(p), search:(p,q)=>api.fs_search(p,q),
+    list:p=>api.fs_list(p), search:(p,q)=>localSearch(q), searchHint:EDITION==='outdoor'?'，按 Enter 搜尋桌面、下載、文件、圖片、影片、音樂和 D 槽':'，按 Enter 搜尋全部磁碟',
     parent:p=>X.parentOf(p,'',SEP), crumbs:p=>X.crumbsOf(p,'','本機',SEP),
     thumb:e=>(e.type==='image'||e.type==='video')?'surge://thumb/?path='+enc(e.path)+'&t='+Math.round(e.mtime||0):null,
     can:{mkdir:p=>p!=='',copy:p=>p!=='',move:p=>p!=='',rename:p=>p!=='',delete:p=>p!==''}, canDrop:p=>p!=='',
@@ -117,6 +122,7 @@ function setExplorer(kind,path){
   exSrcKind=kind; if(ex)ex.destroy();
   const src=kind==='phone'?phoneSource():kind==='cloud'?cloudSource():localSource();
   ex=new X.Explorer($('#ex-host'),{source:src,path,desktop:true,prefsKey:'desk-'+kind,defaultView:'detail',onPath:()=>markSide()});
+  if(kind==='local'&&ex.search){const ph=EDITION==='outdoor'?'搜尋桌面、下載、文件、圖片、影片、音樂和 D 槽':'搜尋全部磁碟';ex.search.placeholder=ph;ex.search.setAttribute('aria-label',ph);}
   $('#ex-title').innerHTML=kind==='cloud'?U.bubble('upload','c',34,18)+'Google 雲端硬碟（'+U.esc(cur||'')+'）':U.bubble(kind==='phone'?'phone':'fold',kind==='phone'?'g':'y',34,18)+(kind==='phone'?'手機檔案（'+U.esc(state.link.name)+'）':'檔案總管');
   const hint=$('#ex-hint');if(hint)hint.textContent=kind==='cloud'?'雙擊檔案用瀏覽器開啟；刪除會移到雲端硬碟的垃圾桶':'可把檔案直接拖進來';
   markSide();
@@ -715,7 +721,7 @@ async function doDnsTest(){
 }
 
 (async()=>{
-  try{const i=await api.sys_info();SEP=i.sep;}catch(e){}
+  try{const i=await api.sys_info();SEP=i.sep;EDITION=i.edition||'main';if(EDITION==='outdoor'){const h=document.querySelector('.brand h1');if(h)h.textContent='Surge 電腦端（外出版）';document.title='Surge 外出版';}}catch(e){}
   explorerPage(); show('explorer'); statusBar();
   poll(); pollT=setInterval(poll,3000);
 })();

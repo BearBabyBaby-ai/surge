@@ -121,7 +121,7 @@ Explorer.prototype.render=function(keepScroll){
   for(const p of [...this.sel]) if(!this.shown.some(e=>e.path===p)) this.sel.delete(p);
   const st=keepScroll?this.body.scrollTop:0;
   this.body.innerHTML=''; this.cursor=0; this.wrap=null;
-  if(!this.shown.length){this.body.innerHTML='<div class="ex-empty">'+(this.q?'這裡找不到符合的檔案'+(this.src.search&&!this.deep?'，按搜尋鍵可找子資料夾':''):'這個資料夾是空的')+'</div>';this.paintSel();return;}
+  if(!this.shown.length){this.body.innerHTML='<div class="ex-empty">'+(this.q?'這裡找不到符合的檔案'+(this.src.search&&!this.deep?(this.src.searchHint||'，按搜尋鍵可找子資料夾'):''):'這個資料夾是空的')+'</div>';this.paintSel();return;}
   const v=this.pref.view, wide=this.opt.desktop&&this.body.clientWidth>700;
   const cls={xl:'g xl',lg:'g lg',md:'g md',sm:'g sm',list:'l',content:'l content',detail:'d'+(wide?' wide':''),tiles:'t'}[v];
   this.wrap=U.el('<div class="'+cls+'"></div>');
