@@ -139,6 +139,7 @@ h('bm:keyClear', () => BM.clearKey());
 h('bm:profiles', () => BM.profiles().map(p => ({ id: p.id, browser: p.browser, label: p.label })));
 h('bm:check', (ids) => { BM.setBackupDir(path.join(app.getPath('userData'), 'bookmark-backups')); return BM.check(ids, p => { if (win) win.webContents.send('bm:progress', p); }); });
 h('bm:stop', () => BM.stop());
+h('bm:organize', (ids) => { BM.setBackupDir(path.join(app.getPath('userData'), 'bookmark-backups')); return BM.organize(ids); });
 h('bm:apply', (changes) => { BM.setBackupDir(path.join(app.getPath('userData'), 'bookmark-backups')); return BM.apply(changes); });
 h('bm:open', (url) => { if (!/^https?:\/\//i.test(url)) throw new Error('只能開啟網址'); shell.openExternal(url); return true; });
 h('bm:export', async (text) => {

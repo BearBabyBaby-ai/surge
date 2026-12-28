@@ -303,4 +303,96 @@ async function apply(changes) {
   return n;
 }
 
-module.exports = { profiles, check, stop, apply, setBackupDir, initKey, hasKey, setKey, clearKey, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe };
+
+// ---------- 整理：同網域的書籤全部搬進同一個資料夾（2 個以上才建資料夾），空掉的資料夾刪掉 ----------
+const domOf = u => { try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return ''; return x.hostname.replace(/^www\./i, '').toLowerCase(); } catch (e) { return ''; } };
+const newGuid = n => require('crypto').randomBytes(9).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').slice(0, n || 12);
+async function organize(ids) {
+  const all = profiles(); let moved = 0, made = 0, removed = 0;
+  for (const pid of ids || []) {
+    const p = all.find(x => x.id === pid); if (!p) continue;
+    if (p.browser === 'chrome') {
+      if (await running('chrome.exe')) throw new Error('請先把 Chrome 全部關掉（包括背景執行），再整理書籤');
+      backup([p]);
+      const j = JSON.parse(fs.readFileSync(p.file, 'utf8'));
+      const roots = Object.keys(j.roots || {}).filter(k => j.roots[k] && typeof j.roots[k] === 'object' && Array.isArray(j.roots[k].children));
+      const bar = j.roots.bookmark_bar; if (!bar) throw new Error('找不到 Chrome 書籤列');
+      let maxId = 0; const urls = [];
+      const walk = (n, top) => { if (+n.id > maxId) maxId = +n.id; (n.children || []).forEach(c => { if (c.type === 'url') urls.push({ node: c, parent: n, dom: domOf(c.url) }); walk(c, false); }); };
+      roots.forEach(k => walk(j.roots[k], true));
+      const groups = new Map();
+      urls.forEach(u => { if (u.dom) (groups.get(u.dom) || groups.set(u.dom, []).get(u.dom)).push(u); });
+      const doms = [...groups.keys()].filter(d => groups.get(d).length >= 2).sort((a, b) => a.localeCompare(b));
+      if (!doms.length) continue;
+      const now = String((Date.now() + 11644473600000) * 1000);
+      const byName = new Map(bar.children.filter(c => c.type === 'folder').map(c => [c.name, c]));
+      for (const d of doms) {
+        let f = byName.get(d);
+        if (!f) { f = { children: [], date_added: now, date_last_used: '0', date_modified: now, guid: require('crypto').randomUUID(), id: String(++maxId), name: d, type: 'folder' }; bar.children.push(f); byName.set(d, f); made++; }
+        for (const u of groups.get(d)) {
+          if (u.parent === f) continue;
+          u.parent.children = u.parent.children.filter(c => c !== u.node); u.parent.date_modified = now;
+          f.children.push(u.node); moved++;
+        }
+        f.date_modified = now;
+      }
+      // 空掉的資料夾刪掉（最上層的書籤列、其他書籤不動）
+      const prune = n => { if (!n.children) return; n.children = n.children.filter(c => { if (c.type !== 'folder') return true; prune(c); if (!c.children.length && !doms.includes(c.name)) { removed++; return false; } return true; }); };
+      roots.forEach(k => prune(j.roots[k]));
+      delete j.checksum;
+      fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
+    } else {
+      if (await running('firefox.exe') || fs.existsSync(p.file + '-wal')) throw new Error('請先把 Firefox 全部關掉，再整理書籤');
+      backup([p]);
+      const db = await openFirefox(p);
+      try {
+        const rows = (db.exec('SELECT id, type, parent, position, title, guid FROM moz_bookmarks')[0] || { values: [] }).values.map(v => ({ id: v[0], type: v[1], parent: v[2], pos: v[3], title: v[4], guid: v[5] }));
+        const byId = new Map(rows.map(r => [r.id, r]));
+        const ROOTS = new Set(['root________', 'menu________', 'toolbar_____', 'unfiled_____', 'mobile______', 'tags________']);
+        const tags = rows.find(r => r.guid === 'tags________'), bar = rows.find(r => r.guid === 'toolbar_____');
+        if (!bar) throw new Error('找不到 Firefox 書籤工具列');
+        const underTags = r => { let x = r, k = 0; while (x && k++ < 60) { if (tags && x.parent === tags.id) return true; x = byId.get(x.parent); } return false; };
+        const urlOf = new Map(((db.exec('SELECT b.id, p.url FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE b.type = 1')[0]) || { values: [] }).values.map(v => [v[0], v[1]]));
+        const groups = new Map();
+        rows.filter(r => r.type === 1 && !underTags(r)).sort((a, b) => a.parent - b.parent || a.pos - b.pos).forEach(r => { const d = domOf(urlOf.get(r.id)); if (d) (groups.get(d) || groups.set(d, []).get(d)).push(r); });
+        const doms = [...groups.keys()].filter(d => groups.get(d).length >= 2).sort((a, b) => a.localeCompare(b));
+        if (!doms.length) { db.close(); continue; }
+        const now = Date.now() * 1000;
+        db.run('BEGIN');
+        const touched = new Set([bar.id]);
+        let barPos = rows.filter(r => r.parent === bar.id).length;
+        const existing = new Map(rows.filter(r => r.parent === bar.id && r.type === 2).map(r => [r.title, r]));
+        const domFolder = new Set();
+        for (const d of doms) {
+          let fid = existing.get(d) && existing.get(d).id;
+          if (!fid) { db.run('INSERT INTO moz_bookmarks (type, parent, position, title, dateAdded, lastModified, guid, syncStatus, syncChangeCounter) VALUES (2, ?, ?, ?, ?, ?, ?, 1, 1)', [bar.id, barPos++, d, now, now, newGuid()]); fid = db.exec('SELECT last_insert_rowid()')[0].values[0][0]; made++; }
+          domFolder.add(fid);
+          let i = 0;
+          for (const r of groups.get(d)) {
+            if (r.parent !== fid) { touched.add(r.parent); moved++; }
+            db.run('UPDATE moz_bookmarks SET parent = ?, position = ?, lastModified = ?, syncChangeCounter = syncChangeCounter + 1 WHERE id = ?', [fid, i++, now, r.id]);
+          }
+          touched.add(fid);
+        }
+        // 空掉的資料夾刪掉（留刪除紀錄給 Firefox 同步）
+        for (let round = 0; round < 30; round++) {
+          const empty = (db.exec('SELECT f.id, f.guid, f.parent FROM moz_bookmarks f WHERE f.type = 2 AND NOT EXISTS (SELECT 1 FROM moz_bookmarks c WHERE c.parent = f.id)')[0] || { values: [] }).values
+            .filter(v => !ROOTS.has(v[1]) && !domFolder.has(v[0]) && !(tags && (v[2] === tags.id || underTags({ parent: v[2] }))));
+          if (!empty.length) break;
+          for (const [id, guid, parent] of empty) { db.run('INSERT OR IGNORE INTO moz_bookmarks_deleted (guid, dateRemoved) VALUES (?, ?)', [guid, now]); db.run('DELETE FROM moz_bookmarks WHERE id = ?', [id]); touched.add(parent); removed++; }
+        }
+        // 重新排位置編號
+        for (const par of touched) {
+          const kids = (db.exec('SELECT id FROM moz_bookmarks WHERE parent = ? ORDER BY position, id', [par])[0] || { values: [] }).values.map(v => v[0]);
+          kids.forEach((id, i) => db.run('UPDATE moz_bookmarks SET position = ? WHERE id = ?', [i, id]));
+          db.run('UPDATE moz_bookmarks SET lastModified = ?, syncChangeCounter = syncChangeCounter + 1 WHERE id = ?', [now, par]);
+        }
+        db.run('COMMIT');
+        fs.writeFileSync(p.file, Buffer.from(db.export()));
+      } catch (e) { try { db.run('ROLLBACK'); } catch (er) {} throw e; } finally { try { db.close(); } catch (e) {} }
+    }
+  }
+  return { moved, made, removed };
+}
+
+module.exports = { profiles, check, stop, apply, organize, setBackupDir, initKey, hasKey, setKey, clearKey, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe };

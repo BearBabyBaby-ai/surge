@@ -225,7 +225,3 @@ table.ct tr[data-k].on th{box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)}
 .ap-left{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:6px}
 .ap-ok{color:var(--g-t);font-size:14px}
 .ap-err{color:var(--r-t);font-size:13px;overflow-wrap:anywhere;max-height:140px;overflow:auto}
-.bm-grph{display:flex;align-items:center;gap:10px;margin:8px 2px 0;padding:6px 8px 6px 14px;border-radius:12px;background:var(--c-l);color:var(--c-t);font-size:14px;min-width:0}
-.bm-grph .ell{flex:1}
-.bm-grph .btn{height:30px;font-size:13px}
-#bm-grp.on{background:var(--pri);color:#0f5f52;border-color:transparent}
