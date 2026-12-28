@@ -54,6 +54,7 @@
 .an-prog .bar{flex:1;height:10px;border-radius:999px;background:var(--g-p);overflow:hidden}
 .an-prog .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,#8fd8c4,#2fae97);animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}
+.an-dupv{flex:1;min-height:0;display:flex;flex-direction:column}
 .tm{flex:1;min-height:0;position:relative;border-radius:18px;overflow:hidden;background:rgba(255,255,255,.55)}
 .tm canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .tm .tip{position:absolute;pointer-events:none;background:rgba(255,252,242,.97);border-radius:14px;padding:8px 12px;font-size:13px;box-shadow:0 8px 20px rgba(90,130,110,.25);max-width:420px;word-break:break-all;z-index:2}
@@ -164,3 +165,4 @@ table.dv tr:last-child td,table.dv tr:last-child th{border-bottom:0}
 .an-cloud .cr-acct{display:flex;flex-wrap:wrap;gap:6px}
 .an-cloud .cr-acct .btn{height:32px}
 .xfer .xr{min-width:190px;text-align:center;color:#5e4a3e;font-size:13px;white-space:nowrap}
+.ex-path .an-dupb+.an-multi{margin-left:8px}

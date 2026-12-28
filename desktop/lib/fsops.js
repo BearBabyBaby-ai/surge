@@ -137,6 +137,73 @@ async function search(app, p, q, edition, opt) {
   return out;
 }
 
+/**
+ * 重複檔案（比法跟手機一樣）：512 KB 以上、大小相同，再比檔案開頭與結尾各 64 KB 的內容（MD5），相同才算重複
+ * 範圍：檔案分析目前打開的磁碟或資料夾（含子資料夾）；Windows 系統與程式安裝資料夾不找（刪了會壞）
+ */
+let dupSeq = 0;
+function stopDups() { dupSeq++; return true; }
+const DUP_SKIP = new Set(['windows', 'program files', 'program files (x86)', 'programdata', 'appdata', '$recycle.bin', 'system volume information', 'recovery', '$windows.~bt', '$windows.~ws', 'msocache']);
+async function quickHash(f, size) {
+  const h = require('crypto').createHash('md5');
+  const fd = await fsp.open(f, 'r');
+  try {
+    const b = Buffer.alloc(65536);
+    let r = await fd.read(b, 0, 65536, 0); h.update(b.subarray(0, r.bytesRead));
+    if (size > 131072) { r = await fd.read(b, 0, 65536, size - 65536); h.update(b.subarray(0, r.bytesRead)); }
+  } finally { await fd.close(); }
+  return h.digest('hex');
+}
+async function findDups(app, edition, onProgress, root) {
+  const my = ++dupSeq;
+  const outdoor = edition === 'outdoor';
+  let roots;
+  if (outdoor) {
+    roots = ['desktop', 'downloads', 'documents', 'pictures', 'videos', 'music'].map(n => { try { return app.getPath(n); } catch (e) { return null; } }).filter(x => x && fs.existsSync(x));
+    if (isWin && fs.existsSync('D:\\')) roots.push('D:\\');
+  } else roots = drives();
+  if (root) roots = [root];
+  roots = roots.filter(r => !roots.some(o => o !== r && r.toLowerCase().startsWith(o.toLowerCase().replace(/[\\/]*$/, path.sep))));
+  const bySize = new Map(); let files = 0, last = 0;
+  const tell = (phase, done, total) => { const n = Date.now(); if (onProgress && (n - last > 250 || done === total)) { last = n; onProgress({ phase, files, done, total }); } };
+  const queue = roots.map(r => r); let busy = 0;
+  await new Promise(done => {
+    const pump = () => {
+      if (my !== dupSeq) { if (!busy) done(); return; }
+      while (busy < 24 && queue.length) {
+        const d = queue.shift(); busy++;
+        fsp.readdir(d, { withFileTypes: true }).then(async names => {
+          const sts = [];
+          for (const n of names) {
+            if (n.isSymbolicLink() || n.name.startsWith('.') || DUP_SKIP.has(n.name.toLowerCase())) continue;
+            const full = path.join(d, n.name);
+            if (n.isDirectory()) queue.push(full);
+            else if (n.isFile()) sts.push(fsp.stat(full).then(st => { files++; if (st.size >= 512 * 1024) { let l = bySize.get(st.size); if (!l) bySize.set(st.size, l = []); l.push(full); } }, () => {}));
+          }
+          await Promise.all(sts); tell('scan');
+        }, () => {}).finally(() => { busy--; if (!busy && !queue.length) done(); else pump(); });
+      }
+      if (!busy && !queue.length) done();
+    };
+    pump();
+  });
+  if (my !== dupSeq) return null;
+  const cands = [...bySize.entries()].filter(([, l]) => l.length > 1);
+  const total = cands.reduce((n, [, l]) => n + l.length, 0); let hashed = 0;
+  const groups = [];
+  for (const [size, l] of cands) {
+    if (my !== dupSeq) return null;
+    const byHash = new Map();
+    await Promise.all(l.map(async f => { try { const h = await quickHash(f, size); let g = byHash.get(h); if (!g) byHash.set(h, g = []); g.push(f); } catch (e) {} hashed++; tell('hash', hashed, total); }));
+    for (const g of byHash.values()) if (g.length > 1) {
+      const es = (await Promise.all(g.map(f => entry(f)))).filter(Boolean);
+      if (es.length > 1) groups.push(es);
+    }
+  }
+  groups.sort((a, b) => b[0].size * (b.length - 1) - a[0].size * (a.length - 1)); // 可省空間大的在前
+  return groups;
+}
+
 function validName(n) { return n && n.trim() && !/[\\/:*?"<>|]/.test(n) && n !== '.' && n !== '..'; }
 function unique(dir, name) {
   let f = path.join(dir, name); if (!fs.existsSync(f)) return f;
@@ -212,4 +279,4 @@ function driveRoots() {
   return out;
 }
 
-module.exports = { stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };
+module.exports = { findDups, stopDups, stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };

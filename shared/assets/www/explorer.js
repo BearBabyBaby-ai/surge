@@ -64,7 +64,7 @@ Explorer.prototype.build=function(){
   }
   this.svLabels();
 };
-Explorer.prototype.destroy=function(){if(this.keyH)document.removeEventListener('keydown',this.keyH);};
+Explorer.prototype.destroy=function(){if(this.keyH)document.removeEventListener('keydown',this.keyH);if(this.mouseH){document.removeEventListener('mousedown',this.mouseH);document.removeEventListener('mouseup',this.mouseH);}};
 Explorer.prototype.svLabels=function(){
   const s=SORTS.find(x=>x[0]===this.pref.sort)[1], v=VIEWS.find(x=>x[0]===this.pref.view)[1];
   const b=this.ex.querySelectorAll('.ex-sv .btn');

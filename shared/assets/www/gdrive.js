@@ -69,12 +69,12 @@ const GD={
   /** 整個雲端硬碟（自己擁有的檔案）做成方塊圖用的樹 */
   async tree(onProgress){
     const root=await J('GET',API+'/files/root?fields=id');
-    const fs=await pages("'me' in owners and trashed=false",'id,name,mimeType,size,quotaBytesUsed,parents,modifiedTime,webViewLink',onProgress);
+    const fs=await pages("'me' in owners and trashed=false",'id,name,mimeType,size,quotaBytesUsed,parents,modifiedTime,webViewLink,md5Checksum',onProgress);
     const nodes={}, kids={};
     const top={name:'我的雲端硬碟',path:'root',id:root.id,dir:true,size:0,count:0,children:[]};
     nodes[root.id]=top;
     fs.forEach(f=>{const dir=f.mimeType===FOLDER;names[f.id]=f.name;meta[f.id]=f;
-      nodes[f.id]={name:f.name,id:f.id,dir,gdoc:!dir&&/^application\/vnd\.google-apps\./.test(f.mimeType),type:dir?undefined:typeOf(f.mimeType,f.name),size:dir?0:sizeOf(f),count:dir?0:1,mtime:f.modifiedTime?Date.parse(f.modifiedTime):0,link:f.webViewLink,children:dir?[]:undefined,parent:(f.parents&&f.parents[0])||null};});
+      nodes[f.id]={name:f.name,id:f.id,dir,gdoc:!dir&&/^application\/vnd\.google-apps\./.test(f.mimeType),type:dir?undefined:typeOf(f.mimeType,f.name),size:dir?0:sizeOf(f),count:dir?0:1,mtime:f.modifiedTime?Date.parse(f.modifiedTime):0,link:f.webViewLink,md5:f.md5Checksum,children:dir?[]:undefined,parent:(f.parents&&f.parents[0])||null};});
     const cats={image:{size:0,count:0},video:{size:0,count:0},audio:{size:0,count:0},doc:{size:0,count:0},apk:{size:0,count:0},zip:{size:0,count:0},other:{size:0,count:0}};
     let orphan=null;
     Object.values(nodes).forEach(n=>{if(n===top)return;
@@ -95,9 +95,9 @@ const GD={
     let queue=[top], seen=0;
     while(queue.length){
       const batch=queue.splice(0,6);
-      const res=await Promise.all(batch.map(n=>pages("'"+n.id+"' in parents and trashed=false",'id,name,mimeType,size,quotaBytesUsed,modifiedTime,webViewLink')));
+      const res=await Promise.all(batch.map(n=>pages("'"+n.id+"' in parents and trashed=false",'id,name,mimeType,size,quotaBytesUsed,modifiedTime,webViewLink,md5Checksum')));
       batch.forEach((n,i)=>res[i].forEach(f=>{const dir=f.mimeType===FOLDER;names[f.id]=f.name;meta[f.id]=f;
-        const k={name:f.name,id:f.id,dir,gdoc:!dir&&/^application\/vnd\.google-apps\./.test(f.mimeType),type:dir?undefined:typeOf(f.mimeType,f.name),size:dir?0:sizeOf(f),count:dir?0:1,mtime:f.modifiedTime?Date.parse(f.modifiedTime):0,link:f.webViewLink,children:dir?[]:undefined,path:n.path+'/'+f.id};
+        const k={name:f.name,id:f.id,dir,gdoc:!dir&&/^application\/vnd\.google-apps\./.test(f.mimeType),type:dir?undefined:typeOf(f.mimeType,f.name),size:dir?0:sizeOf(f),count:dir?0:1,mtime:f.modifiedTime?Date.parse(f.modifiedTime):0,link:f.webViewLink,md5:f.md5Checksum,children:dir?[]:undefined,path:n.path+'/'+f.id};
         n.children.push(k); if(dir)queue.push(k); else {cats[k.type].size+=k.size;cats[k.type].count++;}
         seen++;}));
       if(onProgress)onProgress(seen);

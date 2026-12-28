@@ -1,17 +1,17 @@
 {
  "desktop": {
-  "native": 1,
-  "version": "1.0.23",
+  "native": 2,
+  "version": "1.0.24",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
-   "renderer/desktop.css": "97e028f0334f23588370adb1cd437961690c79d358ea8a7265ea3936f456e879",
-   "renderer/desktop.js": "84ccaf772bb136e99dbc6808409114dc4f790fc77cfa57de7736ddcf1129231c",
+   "renderer/desktop.css": "b06cec312980ee5209d5fded2d8e3a93132d6a10707b80882577ab5ba1e066cd",
+   "renderer/desktop.js": "6c1cefe7329dbd8aeca4bc2e6c2932db9b4f01b89b79651f5001349a0fb38764",
    "renderer/index.html": "d2fba5105afc3610bfa5f8845c8475cb93422f028f7ea926f413ac20d16fcd92",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
-   "shared/explorer.js": "f4f72c5e9710100f434f364efcce9aa5a4c42de79d480d944060adffde7916c0",
+   "shared/explorer.js": "683f0436176e9e50b64b7a3c3068cb09ad7bb869fb2aec28a508696ef64e164d",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",
    "shared/fonts/files/huninn-chinese-traditional-400-normal-1.woff2": "c747afcc057dbaf0ff7f0afc7c9e5d59b056175d4915cf1e8ff6d50ead6cb29b",
    "shared/fonts/files/huninn-chinese-traditional-400-normal-10.woff2": "cf7824e5ac16eb822fb441fd8776e7acf0cd3a668a3438656a1f3721d1a60e27",
@@ -123,7 +123,7 @@
    "shared/fonts/files/huninn-latin-ext-400-normal.woff2": "04108d59de3c784faae09495b46636b10458f539c970eae3d8d0b7c3042f39ff",
    "shared/fonts/files/huninn-vietnamese-400-normal.woff2": "65a388d1a7731a5460f2bf86b727b4c546e307fdfb01d7be36ccaf9edb08c96d",
    "shared/fonts/huninn.css": "1a0ebf549da80be1fc6cdf0e6fda4d82fa2b4abd72b3d4f61b30a41f7b76dc08",
-   "shared/gdrive.js": "03d00768e488c7f68c03138a26ed1679602ff2b3bdd76b301b86b159dfe22477",
+   "shared/gdrive.js": "efb0e752a48e2599ba31d76fdbe2b19d9a1d85dce6dc4eab1f003ac02019b3cd",
    "shared/img/bear_big.png": "5523252fac0b942985c2c6a0611011f62f30ce23198af91c1eec3b0689b4c209",
    "shared/img/bear_bl.png": "156938f1b055e181be0ccf34e6e7e0c9755a5665fa6e6bc6b0fba2f05b128f09",
    "shared/img/bear_br.png": "49051aefa489c4f55d292e156367259eec2b7843bfce747875419522d3278dc4",
@@ -139,7 +139,7 @@
  },
  "phone": {
   "native": 1,
-  "version": "1.0.13",
+  "version": "1.0.14",
   "files": {
    "www/index.html": [
     "0dcf1be77995c6da4f891d391ae9d74523c771817c4355e744827be040e40981",
@@ -154,7 +154,7 @@
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
-    "f4f72c5e9710100f434f364efcce9aa5a4c42de79d480d944060adffde7916c0",
+    "683f0436176e9e50b64b7a3c3068cb09ad7bb869fb2aec28a508696ef64e164d",
     "shared/assets/www/explorer.js"
    ],
    "www/fonts/LICENSE-Huninn.txt": [
@@ -602,7 +602,7 @@
     "shared/assets/www/fonts/huninn.css"
    ],
    "www/gdrive.js": [
-    "03d00768e488c7f68c03138a26ed1679602ff2b3bdd76b301b86b159dfe22477",
+    "efb0e752a48e2599ba31d76fdbe2b19d9a1d85dce6dc4eab1f003ac02019b3cd",
     "shared/assets/www/gdrive.js"
    ],
    "www/img/bear_big.png": [
