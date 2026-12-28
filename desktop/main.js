@@ -88,6 +88,8 @@ h('fs:search', (p, q, o) => F.search(app, p, q, EDITION, o));
 h('fs:searchStop', () => F.stopSearch());
 h('fs:dups', (root) => F.findDups(app, EDITION, p => { if (win) win.webContents.send('dup:progress', p); }, root));
 h('fs:dupsStop', () => F.stopDups());
+h('fs:app', (kind, root) => F.findApp(app, EDITION, kind, p => { if (win) win.webContents.send('dup:progress', p); }, root));
+h('fs:appStop', () => F.stopApp());
 h('fs:mkdir', (d, n) => F.mkdir(d, n));
 h('fs:rename', (p, n) => F.rename(p, n));
 h('fs:delete', (ps) => F.remove(shell, ps, true));

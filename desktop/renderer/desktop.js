@@ -188,7 +188,7 @@ function initAnalysis(){
   pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0"><div class="panel glass" style="flex:1;min-width:0">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('chart','p',34,18)+'檔案分析</h2><span class="hint">方塊越大代表佔用越多空間；點資料夾往下看，右鍵看更多功能，Ctrl＋點可多選</span></div>'+
     '<div class="an-tools" id="an-tools"></div><div class="an-cloud hidden" id="an-cloud"></div><div class="an-prog hidden" id="an-prog"><span class="bar"><i></i></span><span id="an-pt"></span><button class="btn k-r" id="an-stop" style="height:34px">停止</button></div>'+
-    '<div class="ex-path"><button class="ex-up" id="an-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="an-crumbs"></div><button class="btn out an-multi an-dupb" id="an-dup" aria-pressed="false">篩選重複</button><button class="btn out an-multi" id="an-multi" aria-pressed="false">多選</button></div>'+
+    '<div class="ex-path"><button class="ex-up" id="an-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="an-crumbs"></div><button class="btn out an-multi an-dupb" id="an-dup" aria-pressed="false">篩選重複</button><button class="btn out an-multi an-dupb" id="an-tt" aria-pressed="false">篩選 TikTok</button><button class="btn out an-multi an-dupb" id="an-hg" aria-pressed="false">篩選紅果</button><button class="btn out an-multi" id="an-multi" aria-pressed="false">多選</button></div>'+
     '<div class="tm" id="tm"><canvas></canvas><div class="tip hidden"></div><div class="ex-empty" id="tm-empty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">選一個磁碟、雲端硬碟或資料夾開始分析</div></div><div class="an-dupv ex-desk hidden" id="an-dupv"></div></div>'+
     '<div class="an-side"><div class="panel glass"><h2>'+U.bubble('oth','k',30,16)+'各類檔案</h2><div id="an-cats"></div></div><div class="panel glass" style="flex:1;min-height:0;overflow:auto"><h2>'+U.bubble('search','c',30,16)+'選取項目</h2><div class="selinfo" id="an-sel"><span class="mut">點方塊圖上的檔案或資料夾</span></div></div></div></div>';
   api.fs_root().then(root=>{
@@ -201,8 +201,12 @@ function initAnalysis(){
       if(b.dataset.a==='cloud'){showCloudRoot();return;}
       let p=b.dataset.p;if(b.dataset.a==='pick')p=await api.fs_pickDir();if(p)startScan(p);};
   });
-  $('#an-stop').onclick=()=>{if(dupRunning){api.fs_dupsStop();return;}api.scan_stop();scanning=false;$('#an-prog').classList.add('hidden');U.toast('已停止');};
-  $('#an-dup').onclick=()=>anDupOn?closeDup():findDup();
+  $('#an-stop').onclick=()=>{if(dupRunning){api.fs_dupsStop();api.fs_appStop();return;}api.scan_stop();scanning=false;$('#an-prog').classList.add('hidden');U.toast('已停止');};
+  $('#an-dup').onclick=()=>listKind==='dup'?closeDup():findDup();
+  $('#an-tt').onclick=()=>listKind==='tiktok'?closeDup():findApp('tiktok');
+  $('#an-hg').onclick=()=>listKind==='hongguo'?closeDup():findApp('hongguo');
+  // 點「各類檔案」的類型（影片、圖片…）：列出這次分析範圍內這一類的全部檔案；再點一次回方塊圖
+  $('#an-cats').onclick=e=>{const r=e.target.closest('tr[data-k]');if(!r)return;if(listKind==='cat:'+r.dataset.k)closeDup();else openCat(r.dataset.k);};
   $('#an-up').onclick=()=>{if(anPath&&anPath!==anRoot)openNode(anParent(anPath));};
   // 滑鼠側邊的「返回」鍵：檔案分析回上一層
   document.addEventListener('mouseup',e=>{if(e.button!==3)return;const b=$('#an-up');if(b&&b.offsetParent&&!b.disabled&&!U.layerCount())b.click();});
@@ -227,8 +231,12 @@ function anParent(p){if(anMode==='cloud')return p===anRoot?anRoot:p.slice(0,p.la
 function setAnMulti(on){anMulti=on;const b=$('#an-multi');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'取消多選':'多選';if(!on){anPick.clear();if(anSel)selectItem(anSel);else $('#an-sel').innerHTML='<span class="mut">點方塊圖上的檔案或資料夾</span>';}else renderPick();redraw();}
 function togglePick(it){if(it.path===anRoot)return;if(anPick.has(it.path))anPick.delete(it.path);else anPick.set(it.path,it);redraw();renderPick();}
 // ---------- 檔案分析：篩選重複檔案（比法跟手機一樣：512 KB 以上、大小相同、開頭與結尾內容相同；雲端硬碟用 Google 提供的檔案指紋比對） ----------
-let anDupOn=false, dupRunning=false, DUPS=null, dupEx=null, dupMode='local';
-api.on('dup:progress',p=>{if(!dupRunning)return;$('#an-pt').textContent=p.phase==='scan'?'篩選重複：已檢查 '+U.num(p.files)+' 個檔案…':'篩選重複：比對內容 '+U.num(p.done)+' / '+U.num(p.total)+'（共檢查 '+U.num(p.files)+' 個檔案）';
+let listKind=null, LIST=null, dupRunning=false, DUPS=null, dupEx=null, dupMode='local';
+const APP_NAME={tiktok:'TikTok 影片',hongguo:'紅果影片'}, APP_KW={tiktok:/tiktok|tik_tok|抖音|douyin|snaptik|ssstik|musical\.?ly|musically/i,hongguo:/紅果|红果|hongguo|phoenix\.read/i};
+const CAT_NAME={image:'圖片',video:'影片',audio:'音樂',doc:'文件',apk:'安裝檔',zip:'壓縮檔',other:'其他'};
+api.on('dup:progress',p=>{if(!dupRunning)return;
+  if(p.phase==='app'){$('#an-pt').textContent='篩選'+APP_NAME[p.kind]+'：已檢查 '+U.num(p.files)+' 個檔案（影片 '+U.num(p.videos)+' 個），找到 '+U.num(p.found)+' 個';const bar=$('#an-prog .bar i');if(bar)bar.style.width='8%';return;}
+  $('#an-pt').textContent=p.phase==='scan'?'篩選重複：已檢查 '+U.num(p.files)+' 個檔案…':'篩選重複：比對內容 '+U.num(p.done)+' / '+U.num(p.total)+'（共檢查 '+U.num(p.files)+' 個檔案）';
   const bar=$('#an-prog .bar i');if(bar)bar.style.width=(p.phase==='hash'&&p.total?Math.round(p.done/p.total*100):8)+'%';});
 function cloudDups(top){
   const by=new Map();
@@ -240,41 +248,79 @@ async function findDup(){
   if(!anRoot||!anPath){U.toast('先選一個磁碟、雲端硬碟或資料夾');return;}
   if(scanning){U.toast('等分析完成再篩選重複');return;}
   if(dupRunning)return;
-  let g=null;
-  if(anMode==='cloud'){const top=cloudIdx[anPath];if(!top){U.toast('找不到資料');return;}dupMode='cloud';g=cloudDups(top);}
+  let g=null;listBusy(true);
+  if(anMode==='cloud'){listBusy(false);const top=cloudIdx[anPath];if(!top){U.toast('找不到資料');return;}dupMode='cloud';g=cloudDups(top);}
   else{
-    dupRunning=true;dupMode='local';$('#an-dup').disabled=true;
+    dupRunning=true;dupMode='local';
     $('#an-prog').classList.remove('hidden');$('#an-pt').textContent='篩選重複：開始檢查…';
     try{g=await api.fs_dups(anPath);}catch(er){U.toast(er.message);}
-    dupRunning=false;$('#an-dup').disabled=false;$('#an-prog').classList.add('hidden');
+    dupRunning=false;listBusy(false);$('#an-prog').classList.add('hidden');
     if(!g){U.toast('已停止');return;}
   }
-  DUPS=g;openDup();
+  DUPS=g;openList('dup');
 }
-function dupFlat(){const out=[];(DUPS||[]).forEach((g,i)=>g.forEach(e=>{e.note='第 '+(i+1)+' 組｜共 '+g.length+' 個相同';if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);out.push(e);}));return out;}
-function dupDrop(ps){const gone=new Set(ps);DUPS=(DUPS||[]).map(g=>g.filter(e=>!gone.has(e.path))).filter(g=>g.length>1);}
+function listBusy(on){['#an-dup','#an-tt','#an-hg'].forEach(k=>{const b=$(k);if(b)b.disabled=on;});}
+/** 篩選 TikTok／紅果 的影片：範圍是目前看的資料夾（含子資料夾），跟篩選重複一樣 */
+async function findApp(kind){
+  if(!anRoot||!anPath){U.toast('先選一個磁碟、雲端硬碟或資料夾');return;}
+  if(scanning){U.toast('等分析完成再篩選');return;}
+  if(dupRunning)return;
+  let l=null;
+  if(anMode==='cloud'){const top=cloudIdx[anPath];if(!top){U.toast('找不到資料');return;}dupMode='cloud';l=[];
+    // 雲端硬碟讀不到影片內部資訊，只看檔名和所在資料夾
+    const walk=(n,loc)=>{(n.children||[]).forEach(k=>{if(k.dir)walk(k,loc?loc+' › '+k.name:k.name);else if(k.type==='video'){const hg=APP_KW.hongguo.test(loc+'/'+k.name),tt=!hg&&APP_KW.tiktok.test(loc+'/'+k.name);if((kind==='hongguo'&&hg)||(kind==='tiktok'&&tt))l.push(Object.assign({},k,{loc:'雲端硬碟 › '+(loc||'我的雲端硬碟')}));}});};
+    walk(top,top.path==='root'?'':top.name);}
+  else{
+    dupRunning=true;dupMode='local';listBusy(true);
+    $('#an-prog').classList.remove('hidden');$('#an-pt').textContent='篩選'+APP_NAME[kind]+'：開始檢查…';
+    try{l=await api.fs_app(kind,anPath);}catch(er){U.toast(er.message);}
+    dupRunning=false;listBusy(false);$('#an-prog').classList.add('hidden');
+    if(!l){U.toast('已停止');return;}
+  }
+  LIST=l;openList(kind);
+}
+/** 各類檔案：列出這次分析範圍（整個磁碟或資料夾）內這一類的全部檔案 */
+async function openCat(k){
+  if(!anRoot){return;}
+  if(scanning){U.toast('等分析完成再看');return;}
+  if(dupRunning)return;
+  const out=[];
+  if(anMode==='cloud'){const top=cloudIdx[anRoot];if(!top)return;dupMode='cloud';
+    const walk=(n,loc)=>{(n.children||[]).forEach(x=>{if(x.dir)walk(x,loc?loc+' › '+x.name:x.name);else if(x.type===k)out.push(Object.assign({},x,{loc:'雲端硬碟 › '+(loc||'我的雲端硬碟')}));});};
+    walk(top,top.path==='root'?'':top.name);}
+  else{dupMode='local';const done=U.busy('讀取'+CAT_NAME[k]+'清單…');let t=null;try{t=await api.scan_view(anRoot,9999);}catch(er){}done();
+    if(!t){U.toast('找不到資料');return;}
+    const walk=n=>{(n.children||[]).forEach(x=>{if(x.dir)walk(x);else if(x.type===k)out.push(x);});};walk(t);}
+  LIST=out;openList('cat:'+k);
+}
+function dupFlat(){if(listKind!=='dup')return (LIST||[]).map(e=>{if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);return e;});const out=[];(DUPS||[]).forEach((g,i)=>g.forEach(e=>{e.note='第 '+(i+1)+' 組｜共 '+g.length+' 個相同';if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);out.push(e);}));return out;}
+function dupDrop(ps){const gone=new Set(ps);if(listKind!=='dup'){LIST=(LIST||[]).filter(e=>!gone.has(e.path));return;}DUPS=(DUPS||[]).map(g=>g.filter(e=>!gone.has(e.path))).filter(g=>g.length>1);}
 function dupSave(){return (DUPS||[]).reduce((a,g)=>a+g[0].size*(g.length-1),0);}
 function dupSource(){
   const base=dupMode==='cloud'?cloudSource():localSource();
   return Object.assign({},base,{root:'',search:null,searchHint:'',
     list:async()=>dupFlat(), parent:()=>null,
-    crumbs:()=>[{label:'重複檔案 '+U.num((DUPS||[]).length)+' 組｜每組留一個可省 '+U.size(dupSave()),path:''}],
+    crumbs:()=>[{label:listKind==='dup'?'重複檔案 '+U.num((DUPS||[]).length)+' 組｜每組留一個可省 '+U.size(dupSave()):listTitle(),path:''}],
     can:{mkdir:false,copy:dupMode!=='cloud',move:dupMode!=='cloud',rename:false,delete:true}, canDrop:()=>false, dragMove:false,
     destSource:base, destStart:()=>dupMode==='cloud'?'root':'',
     delete:async ps=>{await base.delete(ps);dupDrop(ps);},
     move:async(ps,d,m)=>{await base.move(ps,d,m);dupDrop(ps);}});
 }
-function openDup(){
-  anDupOn=true;const b=$('#an-dup');b.textContent='顯示方塊圖';b.classList.add('on');b.setAttribute('aria-pressed','true');
+function listTitle(){const l=LIST||[],tot=l.reduce((a,e)=>a+(e.size||0),0);
+  const nm=listKind&&listKind.startsWith('cat:')?CAT_NAME[listKind.slice(4)]:APP_NAME[listKind];return nm+' '+U.num(l.length)+' 個｜'+U.size(tot);}
+function listBtns(){[['#an-dup','dup','篩選重複'],['#an-tt','tiktok','篩選 TikTok'],['#an-hg','hongguo','篩選紅果']].forEach(([id,k,t])=>{const b=$(id);if(!b)return;const on=listKind===k;b.textContent=on?'顯示方塊圖':t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  document.querySelectorAll('#an-cats tr[data-k]').forEach(r=>r.classList.toggle('on',listKind==='cat:'+r.dataset.k));}
+function openList(kind){
+  listKind=kind;listBtns();
   if(anMulti)setAnMulti(false);$('#an-multi').classList.add('hidden');
   $('#tm').classList.add('hidden');const host=$('#an-dupv');host.classList.remove('hidden');host.innerHTML='';
-  if(!DUPS.length){host.innerHTML='<div class="ex-empty">這裡沒有重複的檔案</div>';return;}
-  if(dupEx)dupEx.destroy();
+  if(dupEx){dupEx.destroy();dupEx=null;}
+  if(kind==='dup'?!DUPS.length:!LIST.length){host.innerHTML='<div class="ex-empty">'+(kind==='dup'?'這裡沒有重複的檔案':'這裡沒有'+(kind.startsWith('cat:')?CAT_NAME[kind.slice(4)]:APP_NAME[kind]))+'</div>';return;}
   dupEx=new X.Explorer(host,{source:dupSource(),path:'',desktop:true,prefsKey:'an-dup',defaultView:'content'});
   dupEx.pref.sort='size';dupEx.pref.dir=-1;dupEx.svLabels();dupEx.render();
 }
 function closeDup(){
-  if(!anDupOn)return;anDupOn=false;const b=$('#an-dup');b.textContent='篩選重複';b.classList.remove('on');b.setAttribute('aria-pressed','false');
+  if(!listKind)return;listKind=null;listBtns();
   if(dupEx){dupEx.destroy();dupEx=null;}$('#an-dupv').classList.add('hidden');$('#an-dupv').innerHTML='';$('#tm').classList.remove('hidden');$('#an-multi').classList.remove('hidden');
   if(anNode)setTimeout(()=>{try{redraw();}catch(e){}},0);
 }
@@ -330,7 +376,7 @@ api.on('scan:event',m=>{
 function renderCats(m){
   const K=[['image','圖片','g'],['video','影片','o'],['audio','音樂','p'],['doc','文件','c'],['apk','安裝檔','b'],['zip','壓縮檔','l'],['other','其他','k']];
   $('#an-cats').innerHTML='<table class="ct"><thead><tr><th>類型</th><th>大小</th><th>檔案數</th></tr></thead><tbody>'+
-    K.filter(k=>m.cats[k[0]].count).sort((a,b)=>m.cats[b[0]].size-m.cats[a[0]].size).map(k=>'<tr><th style="background:var(--'+k[2]+'-t);color:#fff">'+k[1]+'</th><td style="background:var(--'+k[2]+'-l)">'+U.size(m.cats[k[0]].size)+'</td><td style="background:var(--'+k[2]+'-l)">'+U.num(m.cats[k[0]].count)+'</td></tr>').join('')+
+    K.filter(k=>m.cats[k[0]].count).sort((a,b)=>m.cats[b[0]].size-m.cats[a[0]].size).map(k=>'<tr data-k="'+k[0]+'" title="點一下列出全部'+k[1]+'"><th style="background:var(--'+k[2]+'-t);color:#fff">'+k[1]+'</th><td style="background:var(--'+k[2]+'-l)">'+U.size(m.cats[k[0]].size)+'</td><td style="background:var(--'+k[2]+'-l)">'+U.num(m.cats[k[0]].count)+'</td></tr>').join('')+
     '<tr><th style="background:var(--y-t);color:#fff">全部</th><td style="background:var(--y-l)">'+U.size(m.bytes)+'</td><td style="background:var(--y-l)">'+U.num(m.files)+'</td></tr></tbody></table>';
 }
 async function openNode(p){closeDup();anPath=p;anNode=anMode==='cloud'?cloudIdx[p]||null:await api.scan_view(p,3);renderAnCrumbs();if(!anNode){$('#tm-empty').classList.remove('hidden');$('#tm-empty').textContent='找不到資料';return;}

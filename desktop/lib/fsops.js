@@ -204,6 +204,73 @@ async function findDups(app, edition, onProgress, root) {
   return groups;
 }
 
+/**
+ * 篩選 TikTok／紅果 的影片：範圍同篩選重複（root 是目前分析的磁碟或資料夾，含子資料夾）
+ * 判斷：檔名或所在資料夾有 tiktok、抖音、douyin、snaptik、ssstik… 算 TikTok；有 紅果、hongguo… 算紅果；
+ * 另外讀影片開頭（必要時結尾）的資訊區，TikTok／抖音下載的影片會帶 vid:v 開頭的影片編號（字節跳動的標記），有就算 TikTok；
+ * 資訊區裡出現 紅果／hongguo 字樣算紅果。kind：'tiktok' 或 'hongguo'
+ */
+const APP_KW = {
+  tiktok: /tiktok|tik_tok|抖音|douyin|snaptik|ssstik|musical\.?ly|musically/i,
+  hongguo: /紅果|红果|hongguo|phoenix\.read/i,
+};
+async function videoTag(f, size) {
+  const fh = await fsp.open(f, 'r');
+  try {
+    const n = Math.min(size, 256 * 1024), head = Buffer.alloc(n);
+    await fh.read(head, 0, n, 0);
+    let buf = head;
+    if (size > n && head.indexOf('moov', 0, 'latin1') < 0) { const tail = Buffer.alloc(n); await fh.read(tail, 0, n, size - n); buf = Buffer.concat([head, tail]); }
+    const tx = buf.toString('latin1'), u8 = buf.toString('utf8');
+    return { vid: /vid:v\w{6,}/.test(tx), hg: /hongguo|phoenix\.read/i.test(tx) || /紅果|红果/.test(u8) };
+  } finally { await fh.close(); }
+}
+let appSeq = 0;
+function stopApp() { appSeq++; return true; }
+async function findApp(app, edition, kind, onProgress, root) {
+  const my = ++appSeq;
+  let roots;
+  if (root) roots = [root];
+  else if (edition === 'outdoor') {
+    roots = ['desktop', 'downloads', 'documents', 'pictures', 'videos', 'music'].map(n => { try { return app.getPath(n); } catch (e) { return null; } }).filter(x => x && fs.existsSync(x));
+    if (isWin && fs.existsSync('D:\\')) roots.push('D:\\');
+  } else roots = drives();
+  const out = []; let files = 0, videos = 0, last = 0;
+  const tell = () => { const t = Date.now(); if (onProgress && t - last > 250) { last = t; onProgress({ phase: 'app', kind, files, videos, found: out.length }); } };
+  const check = async (full, name) => {
+    let st; try { st = await fsp.stat(full); } catch (e) { return; }
+    files++;
+    if (typeOf(name, false) !== 'video' || !st.size) return;
+    videos++;
+    let hg = APP_KW.hongguo.test(full), tt = !hg && APP_KW.tiktok.test(full);
+    if (!hg && !tt) { try { const t = await videoTag(full, st.size); hg = t.hg; tt = !hg && t.vid; } catch (e) {} }
+    if ((kind === 'hongguo' && hg) || (kind === 'tiktok' && tt)) { const e = await entry(full); if (e) out.push(e); }
+  };
+  const queue = roots.slice(); let busy = 0;
+  await new Promise(done => {
+    const pump = () => {
+      if (my !== appSeq) { if (!busy) done(); return; }
+      while (busy < 24 && queue.length) {
+        const d = queue.shift(); busy++;
+        fsp.readdir(d, { withFileTypes: true }).then(async names => {
+          const jobs = [];
+          for (const n of names) {
+            if (n.isSymbolicLink() || n.name.startsWith('.') || DUP_SKIP.has(n.name.toLowerCase())) continue;
+            const full = path.join(d, n.name);
+            if (n.isDirectory()) queue.push(full);
+            else if (n.isFile()) jobs.push(check(full, n.name));
+          }
+          await Promise.all(jobs); tell();
+        }, () => {}).finally(() => { busy--; if (!busy && !queue.length) done(); else pump(); });
+      }
+      if (!busy && !queue.length) done();
+    };
+    pump();
+  });
+  if (my !== appSeq) return null;
+  return out.sort((a, b) => b.size - a.size);
+}
+
 function validName(n) { return n && n.trim() && !/[\\/:*?"<>|]/.test(n) && n !== '.' && n !== '..'; }
 function unique(dir, name) {
   let f = path.join(dir, name); if (!fs.existsSync(f)) return f;
@@ -310,4 +377,4 @@ function driveRoots() {
   return out;
 }
 
-module.exports = { conflicts, findDups, stopDups, stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };
+module.exports = { findApp, stopApp, conflicts, findDups, stopDups, stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };
