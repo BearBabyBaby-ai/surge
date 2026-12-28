@@ -31,7 +31,7 @@ function request(method, url, headers, body) {
   return new Promise((ok, no) => {
     const u = new URL(url);
     const r = https.request({ hostname: u.hostname, path: u.pathname + u.search, method, headers: headers || {}, timeout: 120000 }, res => {
-      const b = []; res.on('data', d => b.push(d)); res.on('end', () => ok({ status: res.statusCode, headers: res.headers, text: Buffer.concat(b).toString('utf8') }));
+      const b = []; res.on('data', d => b.push(d)); res.on('end', () => { const buf = Buffer.concat(b); ok({ status: res.statusCode, headers: res.headers, buf, text: buf.toString('utf8') }); });
     });
     r.on('timeout', () => r.destroy(new Error('連線逾時')));
     r.on('error', e => no(new Error(e.code === 'ENOTFOUND' ? '沒有網路，連不到 Google' : e.message)));
@@ -125,6 +125,17 @@ module.exports = {
     if (!/^https:\/\/www\.googleapis\.com\/drive\/v3\//.test(url)) throw new Error('只允許連到 Google 雲端硬碟');
     const r = await api(who, method, url, body);
     return r.text;
+  },
+
+  /** 篩選 TikTok／紅果：讀雲端影片開頭和結尾各 1 MB（影片資訊區通常在其中一端），找字節跳動影片編號 vid:v… 與紅果字樣 */
+  async probe(who, id, size) {
+    if (!/^[\w-]+$/.test(id)) throw new Error('檔案代號不正確');
+    const url = 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media', n = 1024 * 1024;
+    const r1 = await api(who, 'GET', url, null, { Range: 'bytes=0-' + (Math.min(size || n, n) - 1) });
+    let b = r1.buf;
+    if (size > n && b.indexOf('moov') < 0) { const r2 = await api(who, 'GET', url, null, { Range: 'bytes=' + (size - n) + '-' + (size - 1) }); b = Buffer.concat([b, r2.buf]); }
+    const tx = b.toString('latin1');
+    return { vid: /vid:v\w{6,}/.test(tx), hg: /hongguo|phoenix\.read/i.test(tx) || /紅果|红果/.test(b.toString('utf8')) };
   },
 
   /** 上傳一個檔案（續傳式），回傳雲端檔案 */

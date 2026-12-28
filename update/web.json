@@ -1,14 +1,14 @@
 {
  "desktop": {
-  "native": 4,
-  "version": "1.0.26",
+  "native": 5,
+  "version": "1.0.27",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "7c29c98a8b260b2b1007576e3db0d48719777be4019495b62e3ea451d09c209d",
-   "renderer/desktop.js": "b5024bdd6de90af951a2c0cb0a2c57a966a7fe0cd8f6ed67c29c16b3ddcd2a9a",
+   "renderer/desktop.js": "4b42cd4582a573ad30453cbc7d897560bd511e639b50bf4bb75da7e4ca9b29ae",
    "renderer/index.html": "d2fba5105afc3610bfa5f8845c8475cb93422f028f7ea926f413ac20d16fcd92",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "82e772e49cbe083e0cc7e1ced2fade45ee217c5165a8b690302a4fcb0e3b6c45",

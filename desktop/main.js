@@ -120,6 +120,7 @@ function bringFront() {
 h('gd:login', async () => { try { return await G.login(); } finally { bringFront(); } });
 h('gd:logout', (who) => G.logout(who));
 h('gd:req', (who, method, url, body) => G.req(who, method, url, body));
+h('gd:probe', (who, id, size) => G.probe(who, id, size));
 h('gd:upload', async (who, p, parentId) => { await G.uploadPath(who, p, parentId); return true; });
 h('gd:uploadPhone', async (who, url, code, name, parentId) => {
   const dir = path.join(app.getPath('temp'), 'surge-cloud'); fs.mkdirSync(dir, { recursive: true });

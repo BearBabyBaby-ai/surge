@@ -206,23 +206,32 @@ async function findDups(app, edition, onProgress, root) {
 
 /**
  * 篩選 TikTok／紅果 的影片：範圍同篩選重複（root 是目前分析的磁碟或資料夾，含子資料夾）
- * 判斷：檔名或所在資料夾有 tiktok、抖音、douyin、snaptik、ssstik… 算 TikTok；有 紅果、hongguo… 算紅果；
- * 另外讀影片開頭（必要時結尾）的資訊區，TikTok／抖音下載的影片會帶 vid:v 開頭的影片編號（字節跳動的標記），有就算 TikTok；
- * 資訊區裡出現 紅果／hongguo 字樣算紅果。kind：'tiktok' 或 'hongguo'
+ * TikTok 下載的檔名多半是英數亂碼，所以不看檔名，只看影片內部：
+ * TikTok／抖音（字節跳動）給的影片，資訊區（moov 裡的 comment）會帶 vid:v 開頭的影片編號，有就算 TikTok。
+ * 紅果：資訊區有 紅果／hongguo 字樣，或檔名、所在資料夾有 紅果／hongguo。kind：'tiktok' 或 'hongguo'
  */
-const APP_KW = {
-  tiktok: /tiktok|tik_tok|抖音|douyin|snaptik|ssstik|musical\.?ly|musically/i,
-  hongguo: /紅果|红果|hongguo|phoenix\.read/i,
-};
+const HG_KW = /紅果|红果|hongguo|phoenix\.read/i;
+function tagOf(buf) {
+  const tx = buf.toString('latin1');
+  return { vid: /vid:v\w{6,}/.test(tx), hg: /hongguo|phoenix\.read/i.test(tx) || /紅果|红果/.test(buf.toString('utf8')) };
+}
+/** 讀出影片的資訊區（moov 整段，最多 32 MB）；不是 MP4 結構就讀開頭和結尾各 1 MB */
 async function videoTag(f, size) {
   const fh = await fsp.open(f, 'r');
   try {
-    const n = Math.min(size, 256 * 1024), head = Buffer.alloc(n);
-    await fh.read(head, 0, n, 0);
-    let buf = head;
-    if (size > n && head.indexOf('moov', 0, 'latin1') < 0) { const tail = Buffer.alloc(n); await fh.read(tail, 0, n, size - n); buf = Buffer.concat([head, tail]); }
-    const tx = buf.toString('latin1'), u8 = buf.toString('utf8');
-    return { vid: /vid:v\w{6,}/.test(tx), hg: /hongguo|phoenix\.read/i.test(tx) || /紅果|红果/.test(u8) };
+    let off = 0; const hd = Buffer.alloc(16);
+    for (let k = 0; k < 64 && off + 8 <= size; k++) {
+      const { bytesRead } = await fh.read(hd, 0, 16, off); if (bytesRead < 8) break;
+      let len = hd.readUInt32BE(0); const type = hd.toString('latin1', 4, 8);
+      if (!/^[a-z0-9 ©]{4}$/i.test(type)) break;
+      if (len === 1 && bytesRead >= 16) len = Number(hd.readBigUInt64BE(8)); else if (len === 0) len = size - off;
+      if (len < 8) break;
+      if (type === 'moov') { const n = Math.min(len, 32 * 1024 * 1024, size - off); const b = Buffer.alloc(n); await fh.read(b, 0, n, off); return tagOf(b); }
+      off += len;
+    }
+    const n = Math.min(size, 1024 * 1024), head = Buffer.alloc(n); await fh.read(head, 0, n, 0);
+    let b = head; if (size > n) { const tail = Buffer.alloc(n); await fh.read(tail, 0, n, size - n); b = Buffer.concat([head, tail]); }
+    return tagOf(b);
   } finally { await fh.close(); }
 }
 let appSeq = 0;
@@ -242,8 +251,8 @@ async function findApp(app, edition, kind, onProgress, root) {
     files++;
     if (typeOf(name, false) !== 'video' || !st.size) return;
     videos++;
-    let hg = APP_KW.hongguo.test(full), tt = !hg && APP_KW.tiktok.test(full);
-    if (!hg && !tt) { try { const t = await videoTag(full, st.size); hg = t.hg; tt = !hg && t.vid; } catch (e) {} }
+    let hg = HG_KW.test(full), tt = false;
+    if (!hg) { try { const t = await videoTag(full, st.size); hg = t.hg; tt = !hg && t.vid; } catch (e) {} }
     if ((kind === 'hongguo' && hg) || (kind === 'tiktok' && tt)) { const e = await entry(full); if (e) out.push(e); }
   };
   const queue = roots.slice(); let busy = 0;

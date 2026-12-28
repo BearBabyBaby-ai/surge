@@ -232,7 +232,7 @@ function setAnMulti(on){anMulti=on;const b=$('#an-multi');b.classList.toggle('on
 function togglePick(it){if(it.path===anRoot)return;if(anPick.has(it.path))anPick.delete(it.path);else anPick.set(it.path,it);redraw();renderPick();}
 // ---------- 檔案分析：篩選重複檔案（比法跟手機一樣：512 KB 以上、大小相同、開頭與結尾內容相同；雲端硬碟用 Google 提供的檔案指紋比對） ----------
 let listKind=null, LIST=null, dupRunning=false, DUPS=null, dupEx=null, dupMode='local';
-const APP_NAME={tiktok:'TikTok 影片',hongguo:'紅果影片'}, APP_KW={tiktok:/tiktok|tik_tok|抖音|douyin|snaptik|ssstik|musical\.?ly|musically/i,hongguo:/紅果|红果|hongguo|phoenix\.read/i};
+const APP_NAME={tiktok:'TikTok 影片',hongguo:'紅果影片'}, HG_KW=/紅果|红果|hongguo|phoenix\.read/i;
 const CAT_NAME={image:'圖片',video:'影片',audio:'音樂',doc:'文件',apk:'安裝檔',zip:'壓縮檔',other:'其他'};
 api.on('dup:progress',p=>{if(!dupRunning)return;
   if(p.phase==='app'){$('#an-pt').textContent='篩選'+APP_NAME[p.kind]+'：已檢查 '+U.num(p.files)+' 個檔案（影片 '+U.num(p.videos)+' 個），找到 '+U.num(p.found)+' 個';const bar=$('#an-prog .bar i');if(bar)bar.style.width='8%';return;}
@@ -267,9 +267,19 @@ async function findApp(kind){
   if(dupRunning)return;
   let l=null;
   if(anMode==='cloud'){const top=cloudIdx[anPath];if(!top){U.toast('找不到資料');return;}dupMode='cloud';l=[];
-    // 雲端硬碟讀不到影片內部資訊，只看檔名和所在資料夾
-    const walk=(n,loc)=>{(n.children||[]).forEach(k=>{if(k.dir)walk(k,loc?loc+' › '+k.name:k.name);else if(k.type==='video'){const hg=APP_KW.hongguo.test(loc+'/'+k.name),tt=!hg&&APP_KW.tiktok.test(loc+'/'+k.name);if((kind==='hongguo'&&hg)||(kind==='tiktok'&&tt))l.push(Object.assign({},k,{loc:'雲端硬碟 › '+(loc||'我的雲端硬碟')}));}});};
-    walk(top,top.path==='root'?'':top.name);}
+    // 雲端硬碟：每個影片讀開頭和結尾各 1 MB，看裡面有沒有字節跳動的影片編號（TikTok）或紅果字樣；紅果也看檔名和資料夾
+    const vids=[];const walk=(n,loc)=>{(n.children||[]).forEach(k=>{if(k.dir)walk(k,loc?loc+' › '+k.name:k.name);else if(k.type==='video'&&k.id)vids.push(Object.assign({},k,{loc:'雲端硬碟 › '+(loc||'我的雲端硬碟')}));});};
+    walk(top,top.path==='root'?'':top.name);
+    dupRunning=true;listBusy(true);let done=0,stop=false;$('#an-prog').classList.remove('hidden');
+    const stopBtn=$('#an-stop'),oldStop=stopBtn.onclick;stopBtn.onclick=()=>{stop=true;};
+    const tell=()=>{$('#an-pt').textContent='篩選'+APP_NAME[kind]+'：已檢查雲端影片 '+U.num(done)+' / '+U.num(vids.length)+'，找到 '+U.num(l.length)+' 個';const bar=$('#an-prog .bar i');if(bar)bar.style.width=(vids.length?Math.round(done/vids.length*100):100)+'%';};
+    tell();let q=0;
+    await Promise.all(Array.from({length:6},async()=>{while(!stop&&q<vids.length){const v=vids[q++];let hg=HG_KW.test(v.loc+'/'+v.name),tt=false;
+      if(!hg){try{const t=await api.gd_probe(cur,v.id,v.size);hg=t.hg;tt=!hg&&t.vid;}catch(e){}}
+      if((kind==='hongguo'&&hg)||(kind==='tiktok'&&tt))l.push(v);done++;tell();}}));
+    stopBtn.onclick=oldStop;dupRunning=false;listBusy(false);$('#an-prog').classList.add('hidden');
+    if(stop){U.toast('已停止');return;}
+    l.sort((a,b)=>b.size-a.size);}
   else{
     dupRunning=true;dupMode='local';listBusy(true);
     $('#an-prog').classList.remove('hidden');$('#an-pt').textContent='篩選'+APP_NAME[kind]+'：開始檢查…';
