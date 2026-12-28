@@ -88,3 +88,8 @@
 .cmcats .pill{font-size:12px;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .tm{flex:1;min-height:240px;position:relative;border-radius:18px;overflow:hidden;background:rgba(255,255,255,.55)}
 .tm canvas{position:absolute;inset:0;width:100%;height:100%}
+.cm-res{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
+.cm-res .srl{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.as-bar .as-dates{flex:1 1 100%}
+.as-bar .as-dates .as-f{flex:1;min-width:0}
+.as-bar .as-go{flex:1 1 auto}

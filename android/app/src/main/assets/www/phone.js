@@ -317,10 +317,10 @@ async function cloudDownload(sel){
 }
 /** 雲端硬碟檔案分布（方塊圖） */
 function cloudMapScreen(){
-  let el, tree=null, idx={}, cur='root', hits=[];
+  let el, tree=null, idx={}, cur='root', hits=[], res=null, shown=0;
   const s={title:'雲端檔案分布',sub:'',
     mount:e=>{el=e;load();},
-    back:()=>{if(cur!=='root'){go(cur.slice(0,cur.lastIndexOf('/')));return true;}return false;}};
+    back:()=>{if(res){closeRes();return true;}if(cur!=='root'){go(cur.slice(0,cur.lastIndexOf('/')));return true;}return false;}};
   async function load(){
     el.innerHTML='<div class="page fixed"><div class="card glass"><div class="ex-empty" style="padding:12px" id="cm-p">讀取雲端硬碟中…</div></div></div>';
     try{tree=await GD.tree(n=>{const p=el.querySelector('#cm-p');if(p)p.textContent='已讀取 '+U.num(n)+' 個項目';});}
@@ -328,9 +328,16 @@ function cloudMapScreen(){
     const ix=n=>{idx[n.path]=n;(n.children||[]).forEach(ix);};ix(tree.root);
     const K=[['image','圖片','g'],['video','影片','o'],['audio','音樂','p'],['doc','文件','c'],['apk','安裝檔','b'],['zip','壓縮檔','l'],['other','其他','k']];
     el.innerHTML='<div class="page fixed" style="gap:8px"><div class="cmcats">'+K.filter(k=>tree.cats[k[0]].count).sort((a,b)=>tree.cats[b[0]].size-tree.cats[a[0]].size).map(k=>'<span class="pill" style="background:var(--'+k[2]+'-l);color:var(--'+k[2]+'-t)">'+k[1]+' '+U.size(tree.cats[k[0]].size)+'</span>').join('')+'</div>'+
-      '<div class="ex-path"><button class="ex-up" id="cm-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="cm-cr"></div></div>'+
-      '<div class="tm" id="cm-tm"><canvas></canvas></div><span class="note" style="text-align:center">點資料夾往下看，點檔案看資訊；共 '+U.num(tree.files)+' 個檔案，'+U.size(tree.bytes)+'</span></div>';
-    el.querySelector('#cm-up').onclick=()=>s.back();
+      '<div class="ex-path"><button class="ex-up" id="cm-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="cm-cr"></div><button class="ex-sbtn" id="cm-s" aria-label="搜尋">'+U.ic('search','#5e4a3e',20)+'</button></div>'+
+      '<div class="as-bar hidden" id="cm-as">'+AS.html()+'</div>'+
+      '<div class="cm-res hidden" id="cm-res"><div class="note" id="cm-rh"></div><div class="l srl" id="cm-srl"></div></div>'+
+      '<div class="tm" id="cm-tm"><canvas></canvas></div><span class="note" style="text-align:center" id="cm-note">點資料夾往下看，點檔案看資訊；共 '+U.num(tree.files)+' 個檔案，'+U.size(tree.bytes)+'</span></div>';
+    el.querySelector('#cm-up').onclick=()=>{if(res)closeRes();s.back();};
+    el.querySelector('#cm-s').onclick=()=>el.querySelector('#cm-as').classList.toggle('hidden');
+    AS.bind(el.querySelector('#cm-as'),search);
+    const srl=el.querySelector('#cm-srl');
+    srl.onclick=e=>{const r=e.target.closest('.row[data-i]');if(r)info(res.items[+r.dataset.i]);};
+    srl.addEventListener('scroll',()=>{if(res&&srl.scrollTop+srl.clientHeight>srl.scrollHeight-400)more();});
     el.querySelector('#cm-cr').onclick=e=>{const a=e.target.closest('a[data-p]');if(a)go(a.dataset.p);};
     const cv=el.querySelector('#cm-tm canvas');
     cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect();const h=TM.hit(hits,e.clientX-r.left,e.clientY-r.top);if(!h)return;const it=h.item;
@@ -338,7 +345,22 @@ function cloudMapScreen(){
     new ResizeObserver(()=>draw()).observe(el.querySelector('#cm-tm'));
     go('root');
   }
-  function go(p){cur=p;const cs=GD.source().crumbs(p);const cr=el.querySelector('#cm-cr');cr.innerHTML=cs.map((c,i)=>(i?'<i>›</i>':'')+'<a data-p="'+U.esc(c.path)+'">'+U.esc(c.label)+'</a>').join('');cr.scrollLeft=cr.scrollWidth;el.querySelector('#cm-up').disabled=p==='root';setSub(s,U.size((idx[p]||{}).size||0));draw();}
+  function go(p){if(res)closeRes();cur=p;const cs=GD.source().crumbs(p);const cr=el.querySelector('#cm-cr');cr.innerHTML=cs.map((c,i)=>(i?'<i>›</i>':'')+'<a data-p="'+U.esc(c.path)+'">'+U.esc(c.label)+'</a>').join('');cr.scrollLeft=cr.scrollWidth;el.querySelector('#cm-up').disabled=p==='root';setSub(s,U.size((idx[p]||{}).size||0));draw();}
+  // 搜尋：目前資料夾（含子資料夾）裡符合檔名、日期的檔案，依修改日期新到舊
+  function search(c){
+    const items=AS.inTree(idx[cur]||tree.root,c);res={c,items};shown=0;
+    el.querySelector('#cm-tm').classList.add('hidden');el.querySelector('#cm-note').classList.add('hidden');el.querySelector('#cm-res').classList.remove('hidden');
+    const cs=GD.source().crumbs(cur);const tot=items.reduce((a,i)=>a+(i.size||0),0);
+    el.querySelector('#cm-rh').textContent='搜尋 '+c.label+'｜範圍：'+cs[cs.length-1].label+'（含子資料夾）｜找到 '+U.num(items.length)+' 個檔案，合計 '+U.size(tot);
+    const srl=el.querySelector('#cm-srl');srl.scrollTop=0;srl.innerHTML=items.length?'':'<div class="ex-empty" style="padding:20px">找不到符合的檔案</div>';more();
+  }
+  function more(){
+    if(!res||shown>=res.items.length)return;const end=Math.min(res.items.length,shown+200);let h='';
+    for(let i=shown;i<end;i++){const it=res.items[i],t=U.TYPE[it.type]||U.TYPE.other;
+      h+='<div class="row it" data-i="'+i+'">'+U.bubble(t[0],t[1],36,19)+'<span class="tx"><span class="nm">'+U.esc(it.name)+'</span><span class="meta">'+U.dt(it.mtime)+'｜'+U.size(it.size)+'</span><span class="meta">'+U.esc(GD.source().crumbs(it.path).map(c=>c.label).slice(0,-1).join(' › '))+'</span></span></div>';}
+    el.querySelector('#cm-srl').insertAdjacentHTML('beforeend',h);shown=end;
+  }
+  function closeRes(){res=null;el.querySelector('#cm-res').classList.add('hidden');el.querySelector('#cm-srl').innerHTML='';el.querySelector('#cm-tm').classList.remove('hidden');el.querySelector('#cm-note').classList.remove('hidden');draw();}
   function draw(){const cv=el&&el.querySelector('#cm-tm canvas');if(!cv||!idx[cur])return;hits=TM.draw(cv,idx[cur],U.size);}
   function info(it){const t=U.TYPE[it.type]||U.TYPE.other;
     const sh=U.sheet('<h3>'+U.bubble(t[0],t[1],30,16)+'<span class="ell">'+U.esc(it.name)+'</span></h3><div class="note">'+U.size(it.size)+'｜'+t[2]+(it.mtime?'｜'+U.dt(it.mtime):'')+'</div><div class="note">'+U.esc(GD.source().crumbs(it.path).map(c=>c.label).join(' › '))+'</div><div class="grid3"><button class="btn k-g" data-a="open">開啟</button><button class="btn k-c" data-a="down">下載到手機</button><button class="btn k-r" data-a="del">刪除</button></div>');

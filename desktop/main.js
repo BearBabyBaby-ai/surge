@@ -128,6 +128,7 @@ function newWorker() {
 }
 h('scan:start', (dir) => { newWorker(); worker.postMessage({ type: 'scan', dir }); return true; });
 h('scan:stop', () => { if (worker) { worker.terminate(); worker = null; } return true; });
+h('scan:search', (p, crit) => new Promise(ok => { if (!worker) return ok(null); const id = ++vid; views[id] = ok; worker.postMessage({ type: 'search', id, path: p, crit: { words: crit.words, from: crit.from, to: crit.to } }); }));
 h('scan:view', (p, depth) => new Promise(ok => { if (!worker) return ok(null); const id = ++vid; views[id] = ok; worker.postMessage({ type: 'view', id, path: p, depth }); }));
 
 // ---------- 讓手機讀取這台電腦 ----------

@@ -152,3 +152,13 @@ table.dv tr:last-child td,table.dv tr:last-child th{border-bottom:0}
 .an-cloud .cr-f{gap:6px}
 .an-cloud .cr-acct{display:flex;flex-wrap:wrap;gap:6px}
 .an-cloud .cr-acct .btn{height:32px}
+.an-res{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.an-res .rh{font-size:14px;color:var(--ink2)}
+.an-res .srl{flex:1;min-height:0;overflow-y:auto;padding-right:4px}
+.srl.d.wide .hd,.srl.d.wide .row{grid-template-columns:minmax(0,1fr) 150px 90px 100px}
+.srl .nmc .tx{display:flex;flex-direction:column;min-width:0}
+.srl .nmc .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.srl .nmc .loc{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.an-res .rhw{display:flex;align-items:center;gap:10px}
+.an-res .rhw .rh{flex:1;min-width:0}
+.an-res .rhw .btn{height:36px;flex-shrink:0}
