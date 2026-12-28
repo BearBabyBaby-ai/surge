@@ -10,6 +10,7 @@ const A = require('./lib/adb');
 const O = require('./lib/optimize');
 const G = require('./lib/gdrive');
 const U = require('./lib/updater');
+const BM = require('./lib/bookmarks');
 // 底層編號：main.js、lib、preload 有改就要加一（舊安裝檔就不會套用新畫面檔，要重下安裝檔）
 const NATIVE = (() => { try { return require('./package.json').surgeNative || 1; } catch (e) { return 1; } })();
 
@@ -121,6 +122,17 @@ h('gd:login', async () => { try { return await G.login(); } finally { bringFront
 h('gd:logout', (who) => G.logout(who));
 h('gd:req', (who, method, url, body) => G.req(who, method, url, body));
 h('gd:probe', (who, id, size) => G.probe(who, id, size));
+// ---------- 書籤檢查 ----------
+h('bm:profiles', () => BM.profiles().map(p => ({ id: p.id, browser: p.browser, label: p.label })));
+h('bm:check', (ids) => { BM.setBackupDir(path.join(app.getPath('userData'), 'bookmark-backups')); return BM.check(ids, p => { if (win) win.webContents.send('bm:progress', p); }); });
+h('bm:stop', () => BM.stop());
+h('bm:apply', (changes) => { BM.setBackupDir(path.join(app.getPath('userData'), 'bookmark-backups')); return BM.apply(changes); });
+h('bm:open', (url) => { if (!/^https?:\/\//i.test(url)) throw new Error('只能開啟網址'); shell.openExternal(url); return true; });
+h('bm:export', async (text) => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: '書籤檢查結果.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, '\ufeff' + text, 'utf8'); return true;
+});
 h('gd:upload', async (who, p, parentId) => { await G.uploadPath(who, p, parentId); return true; });
 h('gd:uploadPhone', async (who, url, code, name, parentId) => {
   const dir = path.join(app.getPath('temp'), 'surge-cloud'); fs.mkdirSync(dir, { recursive: true });

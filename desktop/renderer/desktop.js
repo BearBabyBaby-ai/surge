@@ -27,7 +27,7 @@ const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:n
 
 // ---------- 分頁 ----------
 function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pg').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
-  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt();}
+  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm();}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
 
 // ---------- 來源 ----------
@@ -809,4 +809,76 @@ async function doDnsTest(){
 })();
 // 線上更新：新的畫面檔已下載好
 api.on('update:ready',async d=>{if(await U.confirmBox('Surge 已更新到 '+(d.version||'新版'),'新的畫面與功能已下載好，要現在套用嗎？畫面會重新載入；也可以等下次開啟 Surge 再套用。','立即套用'))api.update_apply();});
+
+// ---------- 書籤檢查：Chrome、Firefox 書籤的失效、異常、危險（Google 安全瀏覽）、重複 ----------
+let bmInit=false, bmProfs=[], bmRes=null, bmPick=new Set(), bmRunning=false;
+const BM_K={危險:'r',失效:'o',異常:'y',重複:'p',正常:'g'};
+function initBm(){
+  bmInit=true;const pg=$('#pg-bm');
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0">'+
+    '<div class="panel glass bm-main"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('search','c',34,18)+'書籤檢查</h2><span class="hint">檢查前會先備份書籤檔；刪除或修改前瀏覽器要先關掉</span></div>'+
+    '<div class="an-tools" id="bm-profs"><span class="mut">讀取瀏覽器設定檔…</span></div>'+
+    '<div class="an-prog hidden" id="bm-prog"><span class="bar"><i></i></span><span id="bm-pt"></span><button class="btn k-r" id="bm-stop" style="height:34px">停止</button></div>'+
+    '<div class="bm-bar hidden" id="bm-bar"><span class="mut" id="bm-sum"></span><button class="btn out" id="bm-all">全選</button><button class="btn k-r" id="bm-del">刪除勾選的書籤</button><button class="btn out" id="bm-exp">匯出清單</button></div>'+
+    '<div class="bm-list" id="bm-list"><div class="ex-empty">選好瀏覽器，按「開始檢查」</div></div></div>'+
+    '<div class="an-side"><div class="panel glass"><h2>'+U.bubble('oth','k',30,16)+'檢查結果</h2><div id="bm-cnt"><span class="mut">還沒檢查</span></div></div>'+
+    '<div class="panel glass"><h2>'+U.bubble('search','c',30,16)+'判斷方式</h2><div class="selinfo" style="font-size:13px">危險：Google 安全瀏覽名單<br>失效：找不到網頁（404）、網域不存在、連不上<br>異常：被轉到別的網站、憑證有問題、網站出錯<br>重複：同一網址有多個書籤</div></div></div></div>';
+  api.bm_profiles().then(ps=>{bmProfs=ps;const sel=new Set(ps.map(p=>p.id));const box=$('#bm-profs');
+    if(!ps.length){box.innerHTML='<span class="mut">這台電腦找不到 Chrome 或 Firefox 的書籤</span>';return;}
+    const draw=()=>{box.innerHTML=ps.map(p=>'<button class="btn '+(p.browser==='chrome'?'k-c':'k-o')+(sel.has(p.id)?' on':'')+'" data-id="'+U.esc(p.id)+'" aria-pressed="'+sel.has(p.id)+'">'+(sel.has(p.id)?U.ic('check','currentColor',16):'')+U.esc(p.label)+'</button>').join('')+'<button class="btn pri" id="bm-go">開始檢查</button>';};
+    draw();
+    box.onclick=e=>{const b=e.target.closest('button');if(!b||bmRunning)return;if(b.id==='bm-go'){if(!sel.size){U.toast('至少選一個瀏覽器');return;}runBm([...sel]);return;}
+      const id=b.dataset.id;if(sel.has(id))sel.delete(id);else sel.add(id);draw();};
+  }).catch(er=>{$('#bm-profs').innerHTML='<span class="mut">'+U.esc(er.message)+'</span>';});
+  $('#bm-stop').onclick=()=>api.bm_stop();
+  api.on('bm:progress',p=>{if(!bmRunning)return;$('#bm-pt').textContent='已檢查 '+U.num(p.done)+' / '+U.num(p.total)+' 個網址（共 '+U.num(p.all)+' 個書籤）';const i=$('#bm-prog .bar i');i.style.animation='none';i.style.width=(p.total?Math.round(p.done/p.total*100):100)+'%';});
+  $('#bm-all').onclick=()=>{const it=(bmRes&&bmRes.items)||[];if(bmPick.size===it.length)bmPick.clear();else it.forEach(x=>bmPick.add(x.key));drawBm();};
+  $('#bm-del').onclick=()=>{const it=((bmRes&&bmRes.items)||[]).filter(x=>bmPick.has(x.key));if(!it.length){U.toast('先勾選要刪除的書籤');return;}bmApply(it.map(x=>({key:x.key,action:'delete'})),'刪除 '+it.length+' 個書籤？',it.length===1?it[0].title:'');};
+  $('#bm-exp').onclick=async()=>{const it=(bmRes&&bmRes.items)||[];const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    const txt=['狀態,書籤名稱,網址,位置,原因'].concat(it.map(x=>[x.st,x.title,x.url,x.folder,x.why].map(q).join(','))).join('\r\n');
+    try{if(await api.bm_export(txt))U.toast('已匯出');}catch(er){U.toast(er.message);}};
+  $('#bm-list').onclick=async e=>{const b=e.target.closest('[data-a]');const row=e.target.closest('[data-k]');if(!row)return;const x=bmRes.items.find(i=>i.key===row.dataset.k);if(!x)return;
+    if(!b){if(bmPick.has(x.key))bmPick.delete(x.key);else bmPick.add(x.key);drawBm();return;}
+    const a=b.dataset.a;
+    if(a==='open'){if(x.st==='危險'&&!await U.confirmBox('打開危險網站？','Google 安全瀏覽把這個網站列為'+x.why.replace('Google 安全瀏覽：','')+'，打開可能被騙或中毒。','仍要打開',true))return;api.bm_open(x.url).catch(er=>U.toast(er.message));}
+    else if(a==='del')bmApply([{key:x.key,action:'delete'}],'刪除這個書籤？',x.title);
+    else if(a==='fix')bmApply([{key:x.key,action:'url',url:x.newUrl}],'改成新網址？',x.title+'：'+x.url+' 改成 '+x.newUrl,true);};
+}
+async function runBm(ids){
+  bmRunning=true;bmPick.clear();$('#bm-prog').classList.remove('hidden');$('#bm-pt').textContent='讀取書籤…';$('#bm-prog .bar i').style.cssText='';
+  const t0=Date.now();let r=null;
+  try{r=await api.bm_check(ids);}catch(er){U.toast(er.message);}
+  bmRunning=false;$('#bm-prog').classList.add('hidden');
+  if(!r){if(!bmRes)$('#bm-list').innerHTML='<div class="ex-empty">已停止</div>';return;}
+  r.secs=Math.round((Date.now()-t0)/1000);bmRes=r;drawBm();
+  if(r.sbOff)U.toast(r.sbErr?r.sbErr+'，這次沒有判斷危險網站':'沒有 Google 安全瀏覽金鑰，這次沒有判斷危險網站');
+}
+function drawBm(){
+  const r=bmRes;if(!r)return;const it=r.items;
+  const c=r.counts;$('#bm-cnt').innerHTML='<table class="ct"><thead><tr><th>狀態</th><th>書籤數</th></tr></thead><tbody>'+
+    ['危險','失效','異常','重複','正常'].map(k=>'<tr><th style="background:var(--'+BM_K[k]+'-t);color:#fff">'+k+'</th><td style="background:var(--'+BM_K[k]+'-l)">'+U.num(c[k])+'</td></tr>').join('')+
+    '<tr><th style="background:var(--k-t);color:#fff">全部</th><td style="background:var(--k-l)">'+U.num(r.total)+'</td></tr></tbody></table>'+
+    '<div class="mut" style="font-size:12px;margin-top:8px">'+(r.sbOff?'這次沒有判斷危險網站':'危險網站以 Google 安全瀏覽名單判斷')+'｜用時 '+(r.secs>=60?Math.floor(r.secs/60)+' 分 ':'')+(r.secs%60)+' 秒</div>';
+  $('#bm-bar').classList.toggle('hidden',!it.length);
+  $('#bm-sum').textContent='有問題的 '+U.num(it.length)+' 個（依危險、失效、異常、重複排）'+(bmPick.size?'｜已勾選 '+U.num(bmPick.size)+' 個':'');
+  $('#bm-all').textContent=it.length&&bmPick.size===it.length?'全不選':'全選';
+  $('#bm-list').innerHTML=it.length?it.map(x=>{const k=BM_K[x.st];return '<div class="bm-row'+(bmPick.has(x.key)?' sel':'')+'" data-k="'+U.esc(x.key)+'" style="background:var(--'+k+'-l)">'+
+    '<span class="bm-ck" style="border-color:var(--'+k+'-t)'+(bmPick.has(x.key)?';background:var(--'+k+'-t)':'')+'">'+(bmPick.has(x.key)?U.ic('check','#fff',14,3):'')+'</span>'+
+    '<span class="pill" style="background:var(--'+k+'-t);color:#fff">'+x.st+'</span>'+
+    '<span class="bm-tx"><span class="ell">'+U.esc(x.title)+'</span><span class="ell mut">'+U.esc(x.url)+'</span><span class="ell mut">'+U.esc(x.folder)+'</span></span>'+
+    '<span class="bm-why" style="color:var(--'+k+'-t)">'+U.esc(x.why)+'</span>'+
+    '<span class="bm-acts">'+(x.newUrl?'<button class="btn out" data-a="fix">改成新網址</button>':'')+'<button class="btn out" data-a="open">開啟</button><button class="btn k-r" data-a="del">刪除</button></span></div>';}).join(''):'<div class="ex-empty">全部 '+U.num(r.total)+' 個書籤都正常</div>';
+}
+async function bmApply(changes,title,msg,noDanger){
+  const br=[...new Set(changes.map(c=>c.key.startsWith('chrome:')?'Chrome':'Firefox'))].join('、');
+  if(!await U.confirmBox(title,(msg?msg+'。':'')+'請先關掉 '+br+'。修改前會再備份一次書籤檔'+(br.includes('Chrome')?'；Chrome 有開同步的話，其他裝置的書籤也會跟著改':'')+'。',noDanger?'改':'刪除',!noDanger))return;
+  const done=U.busy('處理中…');
+  try{const n=await api.bm_apply(changes);done();U.toast((noDanger?'已修改 ':'已刪除 ')+n+' 個書籤');
+    const keys=new Set(changes.map(c=>c.key));
+    if(noDanger)bmRes.items=bmRes.items.filter(x=>!keys.has(x.key));
+    else{bmRes.items.forEach(x=>{if(keys.has(x.key))bmRes.counts[x.st]--;});bmRes.items=bmRes.items.filter(x=>!keys.has(x.key));bmRes.total-=keys.size;}
+    if(noDanger)changes.forEach(()=>{bmRes.counts['異常']--;bmRes.counts['正常']++;});
+    keys.forEach(k=>bmPick.delete(k));drawBm();}
+  catch(er){done();U.toast(er.message);}
+}
 })();

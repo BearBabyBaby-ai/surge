@@ -1,8 +1,8 @@
 {
   "name": "surge",
   "productName": "Surge",
-  "version": "1.0.27",
-  "surgeNative": 5,
+  "version": "1.0.28",
+  "surgeNative": 6,
   "description": "Surge 電腦端：手機投影、檔案共用、檔案總管、檔案分析",
   "main": "main.js",
   "author": "BearBabyBaby-ai",
@@ -12,6 +12,9 @@
     "prepare-assets": "node scripts/prepare.js",
     "start": "node scripts/prepare.js && electron .",
     "dist": "node scripts/prepare.js && electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "sql.js": "1.12.0"
   },
   "devDependencies": {
     "electron": "33.2.1",

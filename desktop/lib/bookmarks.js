@@ -1,0 +1,287 @@
+// 書籤檢查：讀 Chrome、Firefox 的書籤，逐一連線判斷失效、異常、重複，並用 Google 安全瀏覽名單判斷危險網站
+// Chrome：<設定檔>/Bookmarks（JSON）；Firefox：<設定檔>/places.sqlite（用 sql.js 讀寫）
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const os = require('os');
+const http = require('http');
+const https = require('https');
+const { execFile } = require('child_process');
+
+const isWin = process.platform === 'win32';
+let sqlP = null;
+function sql() {
+  if (!sqlP) sqlP = require('sql.js')({ locateFile: f => require.resolve('sql.js/dist/' + f) });
+  return sqlP;
+}
+function sbKey() { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'safebrowsing-key.json'), 'utf8')).key || ''; } catch (e) { return ''; } }
+
+// ---------- 找設定檔 ----------
+function chromeRoot() {
+  if (isWin) return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Google', 'Chrome', 'User Data');
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome');
+  return path.join(os.homedir(), '.config', 'google-chrome');
+}
+function firefoxRoot() {
+  if (isWin) return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Mozilla', 'Firefox', 'Profiles');
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'Firefox', 'Profiles');
+  return path.join(os.homedir(), '.mozilla', 'firefox');
+}
+function profiles() {
+  const out = [];
+  const cr = chromeRoot();
+  let names = {};
+  try { const ls = JSON.parse(fs.readFileSync(path.join(cr, 'Local State'), 'utf8')); names = (ls.profile && ls.profile.info_cache) || {}; } catch (e) {}
+  try {
+    for (const d of fs.readdirSync(cr)) {
+      const f = path.join(cr, d, 'Bookmarks');
+      if (!fs.existsSync(f)) continue;
+      const nm = (names[d] && names[d].name) || (d === 'Default' ? '預設設定檔' : d);
+      out.push({ id: 'chrome:' + d, browser: 'chrome', label: 'Chrome（' + nm + '）', file: f });
+    }
+  } catch (e) {}
+  const fr = firefoxRoot();
+  try {
+    for (const d of fs.readdirSync(fr)) {
+      const f = path.join(fr, d, 'places.sqlite');
+      if (!fs.existsSync(f)) continue;
+      const nm = d.includes('.') ? d.slice(d.indexOf('.') + 1) : d;
+      out.push({ id: 'firefox:' + d, browser: 'firefox', label: 'Firefox（' + nm + '）', file: f });
+    }
+  } catch (e) {}
+  return out;
+}
+
+// ---------- 讀書籤 ----------
+function readChrome(p) {
+  const j = JSON.parse(fs.readFileSync(p.file, 'utf8'));
+  const out = [];
+  const top = { bookmark_bar: '書籤列', other: '其他書籤', synced: '行動裝置書籤' };
+  const walk = (n, folder) => {
+    if (n.type === 'url') out.push({ key: p.id + '|' + n.id, prof: p.id, bid: n.id, title: n.name || n.url, url: n.url, folder });
+    (n.children || []).forEach(c => walk(c, c.type === 'folder' ? folder + ' › ' + c.name : folder));
+  };
+  for (const k of Object.keys(j.roots || {})) { const r = j.roots[k]; if (r && typeof r === 'object' && r.children) walk(r, 'Chrome › ' + (top[k] || r.name || k)); }
+  return out;
+}
+async function openFirefox(p) {
+  const SQL = await sql();
+  return new SQL.Database(fs.readFileSync(p.file));
+}
+async function readFirefox(p) {
+  const db = await openFirefox(p);
+  try {
+    const folders = {};
+    const fr = db.exec("SELECT id, parent, title, guid FROM moz_bookmarks WHERE type = 2");
+    const gName = { 'toolbar_____': '書籤工具列', 'menu________': '書籤選單', 'unfiled_____': '其他書籤', 'mobile______': '行動裝置書籤', 'root________': '' };
+    if (fr[0]) for (const [id, parent, title, guid] of fr[0].values) folders[id] = { parent, title: gName[guid] != null ? gName[guid] : (title || '') };
+    const pathOf = id => { const seg = []; let f = folders[id], k = 0; while (f && k++ < 50) { if (f.title) seg.unshift(f.title); f = folders[f.parent]; } return 'Firefox' + (seg.length ? ' › ' + seg.join(' › ') : ''); };
+    const r = db.exec("SELECT b.id, b.parent, b.title, p.url FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE b.type = 1");
+    const out = [];
+    if (r[0]) for (const [id, parent, title, url] of r[0].values) {
+      if (!url || /^place:/.test(url)) continue;
+      out.push({ key: p.id + '|' + id, prof: p.id, bid: String(id), title: title || url, url, folder: pathOf(parent) });
+    }
+    return out;
+  } finally { db.close(); }
+}
+
+// ---------- 連線檢查 ----------
+const CERT = {
+  CERT_HAS_EXPIRED: '網站憑證已過期', ERR_TLS_CERT_ALTNAME_INVALID: '網站憑證和網址不符', DEPTH_ZERO_SELF_SIGNED_CERT: '網站憑證是自己簽的、不受信任',
+  SELF_SIGNED_CERT_IN_CHAIN: '網站憑證不受信任', UNABLE_TO_VERIFY_LEAF_SIGNATURE: '網站憑證不受信任', UNABLE_TO_GET_ISSUER_CERT_LOCALLY: '網站憑證不受信任',
+  CERT_NOT_YET_VALID: '網站憑證還沒生效', CERT_REVOKED: '網站憑證已被撤銷',
+};
+const isPrivate = h => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$)/i.test(h) || !h.includes('.');
+const bareHost = h => String(h || '').toLowerCase().replace(/^www\./, '');
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+function once(url, method) {
+  return new Promise(ok => {
+    let u; try { u = new URL(url); } catch (e) { return ok({ err: 'BADURL' }); }
+    const mod = u.protocol === 'https:' ? https : http;
+    let done = false; const fin = v => { if (!done) { done = true; ok(v); } };
+    const r = mod.request(u, { method, timeout: 10000, headers: { 'User-Agent': UA, Accept: 'text/html,*/*;q=0.8', 'Accept-Language': 'zh-TW,zh;q=0.9' } }, res => {
+      res.resume(); fin({ status: res.statusCode, loc: res.headers.location });
+      res.destroy();
+    });
+    r.on('timeout', () => { r.destroy(); fin({ err: 'TIMEOUT' }); });
+    r.on('error', e => fin({ err: e.code || e.message }));
+    r.end();
+  });
+}
+async function probe(url) {
+  let cur = url, hops = 0, res;
+  while (true) {
+    res = await once(cur, 'HEAD');
+    if (!res.err && (res.status === 405 || res.status === 403 || res.status === 404 || res.status === 400 || res.status === 501 || res.status >= 500)) { const g = await once(cur, 'GET'); if (!g.err) res = g; }
+    if (res.err) break;
+    if (res.status >= 300 && res.status < 400 && res.loc && hops < 8) { try { cur = new URL(res.loc, cur).href; } catch (e) { break; } hops++; continue; }
+    break;
+  }
+  return Object.assign({ final: cur }, res);
+}
+function judge(b, r) {
+  let host = ''; try { host = new URL(b.url).hostname; } catch (e) {}
+  const inner = isPrivate(host);
+  if (r.err) {
+    if (CERT[r.err]) return { st: '異常', why: CERT[r.err] };
+    if (/^ERR_TLS|CERT/.test(r.err)) return { st: '異常', why: '網站憑證有問題' };
+    if (inner) return { st: '異常', why: '內部網路網址，只在特定網路連得到' };
+    if (r.err === 'ENOTFOUND') return { st: '失效', why: '網域已不存在' };
+    if (r.err === 'TIMEOUT') return { st: '失效', why: '連線逾時（10 秒沒回應）' };
+    if (r.err === 'ECONNREFUSED') return { st: '失效', why: '網站拒絕連線' };
+    if (r.err === 'BADURL') return { st: '異常', why: '網址格式不正確' };
+    return { st: '失效', why: '連不上（' + r.err + '）' };
+  }
+  if (r.status === 404 || r.status === 410) return { st: '失效', why: '找不到網頁（' + r.status + '）' };
+  if (r.status >= 500) return { st: '異常', why: '網站出錯（' + r.status + '）' };
+  let fh = ''; try { fh = new URL(r.final).hostname; } catch (e) {}
+  if (fh && bareHost(fh) !== bareHost(host)) return { st: '異常', why: '被轉到另一個網站 ' + bareHost(fh), newUrl: r.final };
+  return { st: '正常' };
+}
+const norm = u => { try { const x = new URL(u); x.hash = ''; return (x.protocol + '//' + bareHost(x.hostname) + (x.port ? ':' + x.port : '') + x.pathname.replace(/\/+$/, '') + x.search).toLowerCase(); } catch (e) { return u; } };
+
+async function safeBrowsing(urls) {
+  const key = sbKey(); if (!key) return null;
+  const bad = new Map();
+  const TT = { MALWARE: '惡意軟體', SOCIAL_ENGINEERING: '詐騙網站', UNWANTED_SOFTWARE: '有害軟體', POTENTIALLY_HARMFUL_APPLICATION: '有害應用程式' };
+  for (let i = 0; i < urls.length; i += 400) {
+    const body = JSON.stringify({ client: { clientId: 'surge', clientVersion: '1' }, threatInfo: { threatTypes: Object.keys(TT), platformTypes: ['ANY_PLATFORM'], threatEntryTypes: ['URL'], threatEntries: urls.slice(i, i + 400).map(url => ({ url })) } });
+    const txt = await new Promise((ok, no) => {
+      const r = https.request('https://safebrowsing.googleapis.com/v4/threatMatches:find?key=' + encodeURIComponent(key), { method: 'POST', timeout: 20000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, res => {
+        const b = []; res.on('data', d => b.push(d)); res.on('end', () => res.statusCode === 200 ? ok(Buffer.concat(b).toString('utf8')) : no(new Error('Google 安全瀏覽查詢失敗（' + res.statusCode + '）')));
+      });
+      r.on('timeout', () => r.destroy(new Error('Google 安全瀏覽查詢逾時'))); r.on('error', no); r.write(body); r.end();
+    });
+    const j = JSON.parse(txt || '{}');
+    (j.matches || []).forEach(m => { if (m.threat && m.threat.url && !bad.has(m.threat.url)) bad.set(m.threat.url, TT[m.threatType] || '危險網站'); });
+  }
+  return bad;
+}
+
+let seq = 0;
+function stop() { seq++; return true; }
+
+/** 檢查選到的設定檔；回傳 { items:[有問題的], counts, total, sbOff } */
+async function check(ids, onProgress) {
+  const my = ++seq;
+  const ps = profiles().filter(p => ids.includes(p.id));
+  let all = [];
+  for (const p of ps) {
+    try { all = all.concat(p.browser === 'chrome' ? readChrome(p) : await readFirefox(p)); }
+    catch (e) { throw new Error(p.label + ' 的書籤讀不到：' + e.message); }
+  }
+  backup(ps);
+  const web = all.filter(b => /^https?:\/\//i.test(b.url));
+  const total = all.length; let done = 0, last = 0;
+  const tell = () => { const n = Date.now(); if (onProgress && (n - last > 200 || done === web.length)) { last = n; onProgress({ done, total: web.length, all: total }); } };
+  // 重複
+  const byUrl = new Map(); web.forEach(b => { const k = norm(b.url); (byUrl.get(k) || byUrl.set(k, []).get(k)).push(b); });
+  // 危險
+  let sb = null, sbErr = '';
+  try { sb = await safeBrowsing([...new Set(web.map(b => b.url))]); } catch (e) { sbErr = e.message; }
+  if (my !== seq) return null;
+  // 連線（同一網址只連一次，同時 12 個）
+  const urls = [...new Set(web.map(b => b.url))], res = new Map(); let q = 0;
+  tell();
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    while (q < urls.length && my === seq) { const u = urls[q++]; res.set(u, await probe(u)); done += web.filter(b => b.url === u).length; tell(); }
+  }));
+  if (my !== seq) return null;
+  const rs = [...res.values()];
+  if (rs.length >= 3 && rs.every(r => r.err && /ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|TIMEOUT/.test(r.err))) throw new Error('全部網址都連不上，可能是電腦沒有網路，請確認網路後再檢查');
+  const items = [], counts = { 危險: 0, 失效: 0, 異常: 0, 重複: 0, 正常: 0 };
+  for (const b of all) {
+    let v;
+    if (!/^https?:\/\//i.test(b.url)) v = { st: '正常' };
+    else if (sb && sb.has(b.url)) v = { st: '危險', why: 'Google 安全瀏覽：' + sb.get(b.url) };
+    else v = judge(b, res.get(b.url) || { err: 'TIMEOUT' });
+    if (v.st === '正常' && /^https?:\/\//i.test(b.url)) { const g = byUrl.get(norm(b.url)); if (g && g.length > 1 && g[0] !== b) v = { st: '重複', why: '同一個網址有 ' + g.length + ' 個書籤（' + g.map(x => x.folder).filter((x, i, a) => a.indexOf(x) === i).join('、') + '）' }; }
+    counts[v.st]++;
+    if (v.st !== '正常') items.push(Object.assign({}, b, v, { label: (ps.find(p => p.id === b.prof) || {}).label }));
+  }
+  const order = { 危險: 0, 失效: 1, 異常: 2, 重複: 3 };
+  items.sort((a, b) => order[a.st] - order[b.st] || a.folder.localeCompare(b.folder, 'zh-Hant'));
+  return { items, counts, total, checked: web.length, sbOff: !sb, sbErr };
+}
+
+// ---------- 備份、刪除、改網址 ----------
+let backupDir = null;
+function setBackupDir(d) { backupDir = d; }
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
+function backup(ps) {
+  if (!backupDir) return;
+  try { fs.mkdirSync(backupDir, { recursive: true }); } catch (e) {}
+  for (const p of ps) { try { fs.copyFileSync(p.file, path.join(backupDir, p.id.replace(/[:\\/]/g, '_') + '_' + stamp() + (p.browser === 'chrome' ? '.json' : '.sqlite'))); } catch (e) {} }
+}
+function running(exe) {
+  return new Promise(ok => {
+    if (!isWin) return ok(false);
+    execFile('tasklist', ['/FI', 'IMAGENAME eq ' + exe, '/NH'], { windowsHide: true }, (e, out) => ok(!e && out.toLowerCase().includes(exe.toLowerCase())));
+  });
+}
+// Firefox 網址雜湊（moz_places.url_hash），跟 Firefox 自己算的一樣
+function ffHash32(s) { let h = 0; for (const b of Buffer.from(s, 'utf8')) h = Math.imul(0x9E3779B9, ((h << 5) | (h >>> 27)) ^ b) >>> 0; return h >>> 0; }
+function ffUrlHash(url) { const s1 = url.slice(0, 1500); const i = s1.indexOf(':'); const pre = i > 0 && i <= 50 ? s1.slice(0, i) : s1.slice(0, 50); return (ffHash32(pre) & 0xFFFF) * 4294967296 + ffHash32(s1); }
+
+/** changes: [{key, action:'delete'|'url', url}] */
+async function apply(changes) {
+  const byProf = new Map();
+  for (const c of changes) { const prof = c.key.slice(0, c.key.indexOf('|')); (byProf.get(prof) || byProf.set(prof, []).get(prof)).push(c); }
+  const all = profiles(); let n = 0;
+  for (const [pid, cs] of byProf) {
+    const p = all.find(x => x.id === pid); if (!p) throw new Error('找不到書籤設定檔');
+    if (p.browser === 'chrome') {
+      if (await running('chrome.exe')) throw new Error('請先把 Chrome 全部關掉（包括背景執行），再刪除或修改書籤');
+      backup([p]);
+      const j = JSON.parse(fs.readFileSync(p.file, 'utf8'));
+      const del = new Set(cs.filter(c => c.action === 'delete').map(c => c.key.split('|')[1]));
+      const fix = new Map(cs.filter(c => c.action === 'url').map(c => [c.key.split('|')[1], c.url]));
+      const walk = n2 => { if (!n2.children) return; n2.children = n2.children.filter(c => { if (c.type === 'url' && del.has(c.id)) { n++; return false; } if (c.type === 'url' && fix.has(c.id)) { c.url = fix.get(c.id); n++; } walk(c); return true; }); };
+      for (const k of Object.keys(j.roots || {})) if (j.roots[k] && typeof j.roots[k] === 'object') walk(j.roots[k]);
+      delete j.checksum; // 改過內容後舊的核對碼不對；拿掉後 Chrome 會自己重算
+      fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
+    } else {
+      if (await running('firefox.exe') || fs.existsSync(p.file + '-wal')) throw new Error('請先把 Firefox 全部關掉，再刪除或修改書籤');
+      backup([p]);
+      const db = await openFirefox(p);
+      try {
+        db.run('BEGIN');
+        for (const c of cs) {
+          const id = +c.key.split('|')[1];
+          if (c.action === 'delete') {
+            // 留下刪除紀錄，Firefox 同步時才知道這個書籤是被刪掉的
+            try { const g = db.exec('SELECT guid FROM moz_bookmarks WHERE id = ? AND type = 1', [id]); const guid = g[0] && g[0].values[0] && g[0].values[0][0]; if (guid) db.run('INSERT OR IGNORE INTO moz_bookmarks_deleted (guid, dateRemoved) VALUES (?, ?)', [guid, Date.now() * 1000]); } catch (e) {}
+            db.run('DELETE FROM moz_bookmarks WHERE id = ? AND type = 1', [id]); n++;
+          }
+          else if (c.action === 'url') {
+            let r = db.exec('SELECT id FROM moz_places WHERE url_hash = ? AND url = ?', [ffUrlHash(c.url), c.url]);
+            let pid2 = r[0] && r[0].values[0] && r[0].values[0][0];
+            if (!pid2) {
+              const host = (() => { try { return new URL(c.url).hostname.split('').reverse().join('') + '.'; } catch (e) { return ''; } })();
+              const guid = require('crypto').randomBytes(9).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+              let origin = null;
+              try {
+                const u = new URL(c.url), prefix = u.protocol + '//', oh = u.host;
+                const o = db.exec('SELECT id FROM moz_origins WHERE prefix = ? AND host = ?', [prefix, oh]);
+                origin = o[0] && o[0].values[0] && o[0].values[0][0];
+                if (!origin) { db.run('INSERT INTO moz_origins (prefix, host, frecency) VALUES (?, ?, 0)', [prefix, oh]); origin = db.exec('SELECT last_insert_rowid()')[0].values[0][0]; }
+              } catch (e) { origin = null; }
+              if (origin != null) db.run('INSERT INTO moz_places (url, url_hash, rev_host, hidden, frecency, guid, origin_id) VALUES (?, ?, ?, 0, -1, ?, ?)', [c.url, ffUrlHash(c.url), host, guid, origin]);
+              else db.run('INSERT INTO moz_places (url, url_hash, rev_host, hidden, frecency, guid) VALUES (?, ?, ?, 0, -1, ?)', [c.url, ffUrlHash(c.url), host, guid]);
+              pid2 = db.exec('SELECT last_insert_rowid()')[0].values[0][0];
+            }
+            try { db.run('UPDATE moz_bookmarks SET fk = ?, lastModified = ?, syncChangeCounter = syncChangeCounter + 1 WHERE id = ? AND type = 1', [pid2, Date.now() * 1000, id]); } catch (e) { db.run('UPDATE moz_bookmarks SET fk = ?, lastModified = ? WHERE id = ? AND type = 1', [pid2, Date.now() * 1000, id]); }
+            n++;
+          }
+        }
+        db.run('COMMIT');
+        fs.writeFileSync(p.file, Buffer.from(db.export()));
+      } catch (e) { try { db.run('ROLLBACK'); } catch (er) {} throw e; } finally { db.close(); }
+    }
+  }
+  return n;
+}
+
+module.exports = { profiles, check, stop, apply, setBackupDir, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe };

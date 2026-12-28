@@ -177,3 +177,19 @@ table.ct tr[data-k]{cursor:pointer}
 table.ct tr[data-k]:hover td{filter:brightness(.96)}
 table.ct tr[data-k].on td{box-shadow:inset 0 2px 0 var(--teal),inset 0 -2px 0 var(--teal)}
 table.ct tr[data-k].on th{box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)}
+
+/* 書籤檢查 */
+.bm-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.bm-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bm-bar .mut{margin-right:auto}
+.bm-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.bm-row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;cursor:pointer;border:2px solid transparent}
+.bm-row.sel{border-color:var(--teal)}
+.bm-ck{width:20px;height:20px;border-radius:6px;border:2px solid;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.bm-row .pill{min-width:44px;text-align:center}
+.bm-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bm-tx .ell:first-child{font-size:15px}
+.bm-tx .mut{font-size:12px}
+.bm-why{width:240px;font-size:13px;text-align:center;flex-shrink:0}
+.bm-acts{display:flex;gap:6px;flex-shrink:0}
+.bm-acts .btn{height:32px}
