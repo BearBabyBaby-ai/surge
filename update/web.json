@@ -1,17 +1,17 @@
 {
  "desktop": {
   "native": 7,
-  "version": "1.0.29",
+  "version": "1.0.30",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "bc45cb412491616c233dc3f8d5634f6830d9ddb9aae15303ca4dccd128185f97",
-   "renderer/desktop.js": "0aa7e1286aac2c47ee894b5e378bdf05287b04bf70e67585b92251ab0ffbf087",
+   "renderer/desktop.js": "294bc04528b1bfa984b087b00358b14667a915026cadb76dcfad49578bb4aa2d",
    "renderer/index.html": "bf8c45f290da77fdd1678f6550d174ef616db06f0f0f1b928d95f9af96f85cc0",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
-   "shared/explorer.js": "82e772e49cbe083e0cc7e1ced2fade45ee217c5165a8b690302a4fcb0e3b6c45",
+   "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",
    "shared/fonts/files/huninn-chinese-traditional-400-normal-1.woff2": "c747afcc057dbaf0ff7f0afc7c9e5d59b056175d4915cf1e8ff6d50ead6cb29b",
    "shared/fonts/files/huninn-chinese-traditional-400-normal-10.woff2": "cf7824e5ac16eb822fb441fd8776e7acf0cd3a668a3438656a1f3721d1a60e27",
@@ -132,14 +132,14 @@
    "shared/img/coral.png": "3df006a5bac658a7b17720b9eb1c8bea18a5998f35779394ca970f7eaf715061",
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
-   "shared/surge.css": "1ea1d151a1c5de9a04ea20599c5b523ffaa4abd938c65b837e005d895c278f94",
+   "shared/surge.css": "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
    "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8"
   }
  },
  "phone": {
   "native": 1,
-  "version": "1.0.15",
+  "version": "1.0.16",
   "files": {
    "www/index.html": [
     "0dcf1be77995c6da4f891d391ae9d74523c771817c4355e744827be040e40981",
@@ -150,11 +150,11 @@
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "9d888f69de3ea1e3660b99b636344f6ee8cca0d755c2e9a8297ae4b06e3f9ce7",
+    "50a0db634db4b0d79bc5818bb8457d5250a8dfd616721bbee46b212f1159a1de",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
-    "82e772e49cbe083e0cc7e1ced2fade45ee217c5165a8b690302a4fcb0e3b6c45",
+    "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
     "shared/assets/www/explorer.js"
    ],
    "www/fonts/LICENSE-Huninn.txt": [
@@ -638,7 +638,7 @@
     "shared/assets/www/img/logo.png"
    ],
    "www/surge.css": [
-    "1ea1d151a1c5de9a04ea20599c5b523ffaa4abd938c65b837e005d895c278f94",
+    "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
     "shared/assets/www/surge.css"
    ],
    "www/treemap.js": [

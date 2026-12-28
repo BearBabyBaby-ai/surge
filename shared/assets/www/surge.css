@@ -181,3 +181,7 @@ button:disabled{opacity:.45;cursor:default}
 .ex-dragging,.ex-dragging *{cursor:grabbing!important}
 .ex-hot{outline:3px dashed var(--teal)!important;outline-offset:2px;background:var(--g-l)!important}
 .ex-crumbs a.ex-hot{border-radius:8px;padding:0 4px}
+
+/* 分組清單的小標題（重複檔案：每組一個） */
+.ex-grp{grid-column:1/-1;margin:10px 2px 2px;padding:6px 14px;border-radius:12px;background:var(--c-l);color:var(--c-t);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.ex-grp:first-child{margin-top:0}

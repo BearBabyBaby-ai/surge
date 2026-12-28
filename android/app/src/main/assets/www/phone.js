@@ -211,7 +211,7 @@ function optScreen(){
     try{big=await call('bigFiles');const tot=big.reduce((a,e)=>a+e.size,0);const a=el.querySelector('#o-big1');if(a){a.textContent='大型檔案｜超過 500 MB｜'+U.num(big.length)+' 個';el.querySelector('#o-big2').textContent=U.size(tot);}}catch(e){}
     try{dup=await call('dupFiles');let n=0,w=0;dup.forEach(g=>{n++;w+=g[0].size*(g.length-1);});const a=el.querySelector('#o-dup1');if(a){a.textContent='重複檔案｜內容相同｜'+U.num(n)+' 組';el.querySelector('#o-dup2').textContent=U.size(w);}}catch(e){}
   }
-  function dupList(){const out=[];(dup||[]).forEach((g,i)=>g.forEach(e=>{e.note='第 '+(i+1)+' 組｜共 '+g.length+' 個相同';e.loc=e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存');out.push(e);}));return out;}
+  function dupList(){const out=[];(dup||[]).forEach((g,i)=>{const t=g[0].name+'｜'+g.length+' 個相同｜每個 '+U.size(g[0].size)+'｜留一個可省 '+U.size(g[0].size*(g.length-1));g.forEach(e=>{e.grp=i;e.grpTitle=t;e.note='';e.loc=e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存');out.push(e);});});return out;}
   async function onClick(e){
     const t=e.target.closest('[data-t]'); if(t){openTile(t.dataset.t);return;}
     const a=e.target.closest('[data-a]'); if(!a)return;

@@ -116,6 +116,8 @@ Explorer.prototype.sorted=function(list){
   const k=this.pref.sort,d=this.pref.dir;
   const col=new Intl.Collator('zh-Hant',{numeric:true,sensitivity:'base'});
   return list.slice().sort((a,b)=>{
+    // 分組清單（例如重複檔案）：先照組別順序，同一組裡再照選的排序
+    if(a.grp!=null&&b.grp!=null&&a.grp!==b.grp)return a.grp-b.grp;
     if(a.dir!==b.dir)return a.dir?-1:1;
     let r=0;
     if(k==='name')r=col.compare(a.name,b.name);
@@ -202,7 +204,9 @@ Explorer.prototype.render=function(keepScroll){
 Explorer.prototype.more=function(){
   if(!this.wrap||this.cursor>=this.shown.length)return;
   const end=Math.min(this.shown.length,this.cursor+CHUNK); let h='';
-  for(let i=this.cursor;i<end;i++)h+=this.itemHtml(this.shown[i],i);
+  for(let i=this.cursor;i<end;i++){const e=this.shown[i];
+    if(e.grp!=null&&(i===0||this.shown[i-1].grp!==e.grp))h+='<div class="ex-grp">'+U.esc(e.grpTitle||'')+'</div>';
+    h+=this.itemHtml(e,i);}
   this.wrap.insertAdjacentHTML('beforeend',h); this.cursor=end;
   const info=this.body.querySelector('.ex-info');
   const nd=this.shown.filter(e=>e.dir).length, nf=this.shown.length-nd;

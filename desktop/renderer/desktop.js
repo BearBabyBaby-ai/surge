@@ -303,7 +303,7 @@ async function openCat(k){
     const walk=n=>{(n.children||[]).forEach(x=>{if(x.dir)walk(x);else if(x.type===k)out.push(x);});};walk(t);}
   LIST=out;openList('cat:'+k);
 }
-function dupFlat(){if(listKind!=='dup')return (LIST||[]).map(e=>{if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);return e;});const out=[];(DUPS||[]).forEach((g,i)=>g.forEach(e=>{e.note='第 '+(i+1)+' 組｜共 '+g.length+' 個相同';if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);out.push(e);}));return out;}
+function dupFlat(){if(listKind!=='dup')return (LIST||[]).map(e=>{if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);return e;});const out=[];(DUPS||[]).forEach((g,i)=>{const t=g[0].name+'｜'+g.length+' 個相同｜每個 '+U.size(g[0].size)+'｜留一個可省 '+U.size(g[0].size*(g.length-1));g.forEach(e=>{e.grp=i;e.grpTitle=t;e.note='';if(!e.loc)e.loc=X.parentOf(e.path,'',SEP);out.push(e);});});return out;}
 function dupDrop(ps){const gone=new Set(ps);if(listKind!=='dup'){LIST=(LIST||[]).filter(e=>!gone.has(e.path));return;}DUPS=(DUPS||[]).map(g=>g.filter(e=>!gone.has(e.path))).filter(g=>g.length>1);}
 function dupSave(){return (DUPS||[]).reduce((a,g)=>a+g[0].size*(g.length-1),0);}
 function dupSource(){
