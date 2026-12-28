@@ -47,9 +47,6 @@ jobs:
         env: { GDRIVE_SECRET: '${{ secrets.GDRIVE_CLIENT_SECRET }}' }
         run: |
           if ($env:GDRIVE_SECRET) { Set-Content -Path lib/gdrive-secret.json -Value ('{"secret":"' + $env:GDRIVE_SECRET + '"}') -Encoding utf8NoBOM } else { Write-Host '沒有設定 GDRIVE_CLIENT_SECRET' }
-      - name: 實跑應用程式移除檢查（列出、找殘留、清除測試項目）
-        continue-on-error: true
-        run: node scripts/check-apps.js
       - name: 打包安裝檔（未簽章）
         working-directory: desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }

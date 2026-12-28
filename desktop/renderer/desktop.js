@@ -129,7 +129,7 @@ async function xferWrap(dir,ps,fn){xferStart(dir,ps.map(p=>({name:String(p).spli
 let ex=null, exSrcKind='local';
 function explorerPage(){
   const pg=$('#pg-explorer');
-  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0"><aside class="side glass" id="side"></aside><div class="panel glass exwrap"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 id="ex-title">'+U.bubble('fold','y',34,18)+'檔案總管</h2><span class="hint" id="ex-hint">可把檔案直接拖進來</span></div><div id="ex-host" class="ex-desk" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div></div>';
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0"><aside class="side glass" id="side"></aside><div class="panel glass exwrap"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 id="ex-title">'+U.bubble('fold','y',34,18)+'檔案總管</h2><span class="hint" id="ex-hint">可把檔案直接拖進來</span></div><div id="ex-host" class="ex-desk" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div></div>';
   setExplorer('local','');
   renderSide();
   const host=$('#ex-host');
@@ -185,7 +185,7 @@ const anPick=new Map(); // 多選：path → 項目
 function initAnalysis(){
   anInit=true;
   const pg=$('#pg-analysis');
-  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0"><div class="panel glass" style="flex:1;min-width:0">'+
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0"><div class="panel glass" style="flex:1;min-width:0">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('chart','p',34,18)+'檔案分析</h2><span class="hint">方塊越大代表佔用越多空間；點資料夾往下看，右鍵看更多功能，Ctrl＋點可多選</span></div>'+
     '<div class="an-tools" id="an-tools"></div><div class="an-cloud hidden" id="an-cloud"></div><div class="an-prog hidden" id="an-prog"><span class="bar"><i></i></span><span id="an-pt"></span><button class="btn k-r" id="an-stop" style="height:34px">停止</button></div>'+
     '<div class="ex-path"><button class="ex-up" id="an-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="an-crumbs"></div><button class="btn out an-multi an-dupb" id="an-dup" aria-pressed="false">篩選重複</button><button class="btn out an-multi an-dupb" id="an-tt" aria-pressed="false">篩選 TikTok</button><button class="btn out an-multi an-dupb" id="an-hg" aria-pressed="false">篩選紅果</button><button class="btn out an-multi" id="an-multi" aria-pressed="false">多選</button></div>'+
@@ -596,7 +596,7 @@ async function lanFind(){
 }
 function renderLinked(pg){
   const hasMirror=!!state.serial&&!!state.link, needCode=!!state.serial&&!state.link;
-  pg.innerHTML='<div style="display:flex;gap:22px;flex:1;min-height:0">'+
+  pg.innerHTML='<div style="display:flex;gap:22px;flex:1;min-height:0;min-width:0">'+
     '<div class="panel glass mirror" id="mirror-panel"><div class="mtop" style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>'+U.bubble('phone','g',34,18)+'手機投影</h2><button class="btn k-c" id="fs-btn" style="height:40px">'+U.ic('full','currentColor',16)+'全螢幕</button></div>'+
       '<div class="screen"><div class="frame" id="frame">'+(hasMirror?'<canvas id="mcv"></canvas><div class="ph" id="mph">正在連接手機畫面…</div>':needCode?'<div class="ph">請先在右邊輸入手機 Surge 上的<br>6 位數配對碼，才會開始投影</div>':'<div class="ph">只用檔案共用時不投影。<br>要投影請用 USB 或無線偵錯連線。</div>')+'</div></div>'+
       (hasMirror?'<textarea id="mkb" aria-hidden="true" tabindex="-1"></textarea><div class="mkeys"><button class="btn k-c" data-k="4">返回</button><button class="btn k-c" data-k="3">主畫面</button><button class="btn k-c" data-k="187">多工</button></div>':'')+
@@ -815,7 +815,7 @@ let bmInit=false, bmProfs=[], bmRes=null, bmPick=new Set(), bmRunning=false;
 const BM_K={危險:'r',失效:'o',異常:'y',重複:'p',正常:'g'};
 function initBm(){
   bmInit=true;const pg=$('#pg-bm');
-  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0">'+
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0">'+
     '<div class="panel glass bm-main"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('search','c',34,18)+'書籤檢查</h2><span class="hint">檢查前會先備份書籤檔；刪除或修改前瀏覽器要先關掉</span></div>'+
     '<div class="an-tools" id="bm-profs"><span class="mut">讀取瀏覽器設定檔…</span></div>'+
     '<div class="bm-key" id="bm-key"></div>'+
@@ -896,7 +896,7 @@ const AP_K={dir:'o',lnk:'y',reg:'p',uninst:'r',task:'c'},AP_T={dir:'資料夾',l
 const apSleep=ms=>new Promise(r=>setTimeout(r,ms));
 function initApps(){
   apInit=true;const pg=$('#pg-app');
-  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0">'+
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0">'+
     '<div class="panel glass bm-main"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('trash','r',34,18)+'應用程式移除</h2><span class="hint">先執行程式自己的解除安裝，完成後自動找殘留；檔案丟資源回收筒，登錄先備份</span></div>'+
     '<div class="ap-tools"><label class="ex-search ap-q">'+U.ic('search','#8a7560',18)+'<input id="ap-q" type="text" placeholder="搜尋程式名稱或發行者"></label>'+
       '<span class="ap-seg" id="ap-type"><button class="btn out on" data-v="all">全部</button><button class="btn out" data-v="win">一般程式</button><button class="btn out" data-v="store">市集 App</button></span>'+
