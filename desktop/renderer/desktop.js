@@ -36,6 +36,18 @@ async function localSearch(q){
   const t=setTimeout(()=>{const b=document.querySelector('.busy > div');if(b&&!b.querySelector('.bstop')){const btn=U.el('<button class="btn out bstop" style="height:34px;margin-left:8px">停止</button>');btn.onclick=()=>api.fs_searchStop();b.appendChild(btn);}},50);
   try{return await api.fs_search('',q,{sys:SEARCH_SYS});}finally{clearTimeout(t);}
 }
+/** 搬移、複製前先看目的地有沒有同名的；有就問：取代、略過、兩個都保留。按取消（或點外面）回傳 null，整個不做 */
+async function askConflict(ps,dest){
+  let c=[];try{c=await api.fs_conflicts(ps,dest);}catch(e){}
+  if(!c.length)return 'keep';
+  const same=c.filter(x=>x.same).length;
+  const li=c.slice(0,6).map(x=>'<li>'+U.esc(x.name)+(x.dir?'（資料夾）':'')+(x.same?'<span class="cf-same">內容相同</span>':'')+'</li>').join('')+(c.length>6?'<li>…還有 '+U.num(c.length-6)+' 個</li>':'');
+  return new Promise(res=>{
+    const d=U.dialog('<h3>目的地已有 '+U.num(c.length)+' 個同名項目</h3><p>'+(same?'其中 '+U.num(same)+' 個檔案內容完全相同。':'')+'要怎麼處理？</p><ul class="cf-list">'+li+'</ul>'+
+      '<div class="acts cf-acts"><button class="btn out" data-a="cancel">取消</button><button class="btn k-y" data-a="skip">略過同名</button><button class="btn k-c" data-a="keep">兩個都保留</button><button class="btn k-r" data-a="replace">取代</button></div>');
+    d.node.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;d.close();res(a.dataset.a==='cancel'?null:a.dataset.a);});
+  });
+}
 function localSource(){
   const s={root:'',sep:SEP,trash:true,
     list:p=>api.fs_list(p), search:(p,q)=>localSearch(q), searchHint:EDITION==='outdoor'?'，按 Enter 搜尋桌面、下載、文件、圖片、影片、音樂和 D 槽':'，按 Enter 搜尋全部磁碟',
@@ -43,9 +55,9 @@ function localSource(){
     thumb:e=>(e.type==='image'||e.type==='video')?'surge://thumb/?path='+enc(e.path)+'&t='+Math.round(e.mtime||0):null,
     can:{mkdir:p=>p!=='',copy:p=>p!=='',move:p=>p!=='',rename:p=>p!=='',delete:p=>p!==''}, canDrop:p=>p!=='',
     mkdir:(d,n)=>api.fs_mkdir(d,n), rename:(p,n)=>api.fs_rename(p,n), delete:ps=>api.fs_delete(ps),
-    copy:(ps,d)=>xferWrap('複製',ps,()=>api.fs_copy(ps,d)), move:(ps,d)=>xferWrap('搬移',ps,()=>api.fs_move(ps,d)),
+    askConflict, copy:(ps,d,m)=>xferWrap('複製',ps,()=>api.fs_copy(ps,d,m)), move:(ps,d,m)=>xferWrap('搬移',ps,()=>api.fs_move(ps,d,m)),
     open:e=>api.fs_open(e.path).catch(er=>U.toast(er.message)),
-    drop:async(files,dir)=>{await api.fs_copy(files,dir);},
+    drop:async(files,dir,m)=>{await api.fs_copy(files,dir,m);},
     actions:[{label:'上傳雲端',k:'o',need:'sel',run:sel=>cloudUpload(sel,null)},{label:'移到雲端',k:'c',need:'sel',run:(sel,x)=>cloudUpload(sel,null,true).then(ok=>{if(ok&&x)x.refresh();})}]};
   return s;
 }
@@ -125,7 +137,8 @@ function explorerPage(){
   host.addEventListener('dragleave',e=>{if(e.target===host||!host.contains(e.relatedTarget))host.classList.remove('drop');});
   host.addEventListener('drop',async e=>{e.preventDefault();host.classList.remove('drop');const files=[...e.dataTransfer.files].map(f=>api.filePath(f)).filter(Boolean);if(!files.length||!ex)return;
     const src=ex.src;if(!src.drop||(src.canDrop&&!src.canDrop(ex.path))){U.toast('請先打開要放入的資料夾');return;}
-    const done=U.busy('傳送中…');try{await src.drop(files,ex.path);}catch(er){U.toast(er.message);}done();ex.refresh();});
+    let m;if(src.askConflict){m=await src.askConflict(files,ex.path);if(m==null)return;}
+    const done=U.busy('傳送中…');try{await src.drop(files,ex.path,m);}catch(er){U.toast(er.message);}done();ex.refresh();});
 }
 function setExplorer(kind,path){
   exSrcKind=kind; if(ex)ex.destroy();
@@ -246,10 +259,10 @@ function dupSource(){
   return Object.assign({},base,{root:'',search:null,searchHint:'',
     list:async()=>dupFlat(), parent:()=>null,
     crumbs:()=>[{label:'重複檔案 '+U.num((DUPS||[]).length)+' 組｜每組留一個可省 '+U.size(dupSave()),path:''}],
-    can:{mkdir:false,copy:dupMode!=='cloud',move:dupMode!=='cloud',rename:false,delete:true}, canDrop:()=>false,
+    can:{mkdir:false,copy:dupMode!=='cloud',move:dupMode!=='cloud',rename:false,delete:true}, canDrop:()=>false, dragMove:false,
     destSource:base, destStart:()=>dupMode==='cloud'?'root':'',
     delete:async ps=>{await base.delete(ps);dupDrop(ps);},
-    move:async(ps,d)=>{await base.move(ps,d);dupDrop(ps);}});
+    move:async(ps,d,m)=>{await base.move(ps,d,m);dupDrop(ps);}});
 }
 function openDup(){
   anDupOn=true;const b=$('#an-dup');b.textContent='顯示方塊圖';b.classList.add('on');b.setAttribute('aria-pressed','true');

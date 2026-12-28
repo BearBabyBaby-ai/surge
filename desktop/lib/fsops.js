@@ -224,14 +224,44 @@ async function remove(shell, paths, toTrash) {
   }
   return true;
 }
-/** 複製／搬移：顯示整批進度（傳輸速度與剩餘時間由畫面計算） */
-async function copyMove(paths, dest, move, onProgress) {
+/** 目的地已有的同名項目（搬移、複製前先問使用者）；same＝檔案大小與開頭結尾內容都一樣 */
+async function conflicts(paths, dest) {
+  const out = [];
+  for (const p of paths) {
+    const t = path.join(dest, path.basename(p));
+    if (path.resolve(t).toLowerCase() === path.resolve(p).toLowerCase()) continue;
+    let ts; try { ts = await fsp.stat(t); } catch (e) { continue; }
+    let ss; try { ss = await fsp.stat(p); } catch (e) { continue; }
+    let same = false;
+    if (ss.isFile() && ts.isFile() && ss.size === ts.size) { try { same = (await quickHash(p, ss.size)) === (await quickHash(t, ts.size)); } catch (e) {} }
+    out.push({ name: path.basename(p), dir: ts.isDirectory(), same });
+  }
+  return out;
+}
+/**
+ * 複製／搬移：顯示整批進度（傳輸速度與剩餘時間由畫面計算）
+ * mode：遇到同名時 'replace' 取代（資料夾是合併）、'skip' 略過、'keep' 兩個都保留（新的自動改名）
+ */
+async function copyMove(paths, dest, move, onProgress, mode) {
+  mode = mode || 'keep';
   const jobs = [];
   for (const p of paths) {
     const destAbs = path.resolve(dest), srcAbs = path.resolve(p);
     if (destAbs === srcAbs || destAbs.startsWith(srcAbs + path.sep)) throw new Error('不能放進自己裡面');
-    const t = unique(dest, path.basename(p));
-    if (move) { try { await fsp.rename(p, t); continue; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
+    let t = path.join(dest, path.basename(p));
+    if (path.resolve(t).toLowerCase() === srcAbs.toLowerCase()) continue; // 搬到原本的位置，不用動
+    const exists = fs.existsSync(t);
+    if (exists && mode === 'skip') continue;
+    if (exists && mode === 'keep') t = unique(dest, path.basename(p));
+    if (move) {
+      let ok = false;
+      if (!fs.existsSync(t)) { try { await fsp.rename(p, t); ok = true; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
+      else if (mode === 'replace') { // 取代：檔案直接蓋過；資料夾合併
+        const st = await fsp.lstat(p), tt = await fsp.lstat(t);
+        if (!st.isDirectory() && !tt.isDirectory()) { try { await fsp.rename(p, t); ok = true; } catch (e) { if (e.code !== 'EXDEV' && e.code !== 'EPERM') throw e; } }
+      }
+      if (ok) continue;
+    }
     jobs.push([p, t]);
   }
   if (!jobs.length) return true;
@@ -243,6 +273,7 @@ async function copyMove(paths, dest, move, onProgress) {
   async function cp(src, dst) {
     const st = await fsp.lstat(src);
     if (st.isDirectory()) {
+      try { const dt = await fsp.lstat(dst); if (!dt.isDirectory()) await fsp.rm(dst, { force: true }); } catch (e) {}
       await fsp.mkdir(dst, { recursive: true });
       for (const c of await fsp.readdir(src)) await cp(path.join(src, c), path.join(dst, c));
       try { await fsp.utimes(dst, st.atime, st.mtime); } catch (e) {}
@@ -251,7 +282,7 @@ async function copyMove(paths, dest, move, onProgress) {
     } else if (st.isFile()) {
       curName = path.basename(src);
       await new Promise((ok, no) => {
-        const rs = fs.createReadStream(src, { highWaterMark: 1024 * 1024 }), ws = fs.createWriteStream(dst, { flags: 'wx' });
+        const rs = fs.createReadStream(src, { highWaterMark: 1024 * 1024 }), ws = fs.createWriteStream(dst, { flags: mode === 'replace' ? 'w' : 'wx' });
         rs.on('data', d => { done += d.length; tell(); });
         rs.on('error', no); ws.on('error', no); ws.on('finish', ok); rs.pipe(ws);
       });
@@ -279,4 +310,4 @@ function driveRoots() {
   return out;
 }
 
-module.exports = { findDups, stopDups, stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };
+module.exports = { conflicts, findDups, stopDups, stopSearch, driveRoots, typeOf, entry, list, search, mkdir, rename, remove, copyMove, unique, validName, drives, special, root, isWin, sep: path.sep };

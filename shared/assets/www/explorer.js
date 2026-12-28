@@ -61,6 +61,7 @@ Explorer.prototype.build=function(){
     // 滑鼠側邊的「返回」鍵：回上一層（只作用在現在看得到的檔案總管）
     this.mouseH=e=>{if(e.button!==3)return;e.preventDefault();if(e.type!=='mouseup')return;if(!this.ex.isConnected||!this.ex.offsetParent||U.layerCount())return;this.back();};
     document.addEventListener('mousedown',this.mouseH);document.addEventListener('mouseup',this.mouseH);
+    this.initMouse();
   }
   this.svLabels();
 };
@@ -125,6 +126,56 @@ Explorer.prototype.sorted=function(list){
     return r*d;});
 };
 function ext(n){const i=n.lastIndexOf('.');return i>0?n.slice(i+1).toLowerCase():'';}
+/**
+ * 電腦端滑鼠：空白處按住拖出方框圈選；按住已選（或任一）項目拖到資料夾、路徑上的某一層或「上一層」鈕，就搬移過去
+ */
+Explorer.prototype.initMouse=function(){
+  const body=this.body;let st=null;this.noClick=false;
+  const okMove=()=>{const c=(this.src.can||{}).move;return !this.opt.pick&&this.src.move&&(typeof c==='function'?c(this.path):!!c)&&this.src.dragMove!==false;};
+  const allow=t=>t!=null&&t!==''&&t!==this.path&&!this.sel.has(t)&&(!this.src.canDrop||this.src.canDrop(t))&&![...this.sel].some(p=>t===p||t.startsWith(p+(this.src.sep||'\\'))||t.startsWith(p+'/'));
+  const pos=e=>{const r=body.getBoundingClientRect();return {x:e.clientX-r.left+body.scrollLeft,y:e.clientY-r.top+body.scrollTop};};
+  const targetAt=e=>{const n=document.elementFromPoint(e.clientX,e.clientY);if(!n)return null;
+    const it=n.closest('.ex-body [data-ix]');if(it&&this.ex.contains(it)){const en=this.shown[+it.dataset.ix];return en&&en.dir?{node:it,path:en.path,label:en.name}:null;}
+    const a=n.closest('.ex-crumbs a[data-p]');if(a&&this.ex.contains(a))return {node:a,path:a.dataset.p,label:a.textContent};
+    const up=n.closest('.ex-up');if(up&&this.ex.contains(up)){const pp=this.src.parent?this.src.parent(this.path):null;return pp!=null?{node:up,path:pp,label:'上一層'}:null;}
+    return null;};
+  const clearHot=()=>{this.ex.querySelectorAll('.ex-hot').forEach(n=>n.classList.remove('ex-hot'));};
+  let scrollT=null;
+  const autoScroll=e=>{const r=body.getBoundingClientRect();const d=e.clientY<r.top+30?-18:e.clientY>r.bottom-30?18:0;clearInterval(scrollT);scrollT=null;if(d)scrollT=setInterval(()=>{body.scrollTop+=d;if(st&&st.mode==='band')band(st.last);},30);};
+  const band=e=>{st.last=e;const p=pos(e),x1=Math.min(p.x,st.p.x),y1=Math.min(p.y,st.p.y),x2=Math.max(p.x,st.p.x),y2=Math.max(p.y,st.p.y);
+    Object.assign(st.box.style,{left:x1+'px',top:y1+'px',width:(x2-x1)+'px',height:(y2-y1)+'px'});
+    const r=body.getBoundingClientRect(),ox=r.left-body.scrollLeft,oy=r.top-body.scrollTop;
+    this.sel=new Set(st.keep);
+    body.querySelectorAll('[data-ix]').forEach(n=>{const b=n.getBoundingClientRect(),bx=b.left-ox,by=b.top-oy;if(bx<x2&&bx+b.width>x1&&by<y2&&by+b.height>y1)this.sel.add(n.dataset.p);});
+    this.paintSel();};
+  const move=e=>{if(!st)return;
+    if(!st.on){if(Math.abs(e.clientX-st.x)+Math.abs(e.clientY-st.y)<6)return;st.on=true;
+      if(st.mode==='band'){st.box=U.el('<div class="ex-band"></div>');body.appendChild(st.box);}
+      else{if(!this.sel.has(st.path)){this.sel.clear();this.sel.add(st.path);st.repaint=true;
+          // 先只標示選取，不跳出上方「已選」列，免得畫面往下移、拖的目標跑掉
+          body.querySelectorAll('[data-ix]').forEach(n=>n.classList.toggle('sel',this.sel.has(n.dataset.p)));}
+        st.ghost=U.el('<div class="ex-ghost"></div>');document.body.appendChild(st.ghost);this.ex.classList.add('ex-dragging');}}
+    if(st.mode==='band'){band(e);autoScroll(e);return;}
+    clearHot();const t=targetAt(e);st.t=t&&allow(t.path)?t:null;if(st.t)st.t.node.classList.add('ex-hot');
+    st.ghost.textContent=(st.t?'搬移到「'+st.t.label+'」｜':'')+U.num(this.sel.size)+' 個項目';
+    Object.assign(st.ghost.style,{left:(e.clientX+14)+'px',top:(e.clientY+12)+'px'});
+    autoScroll(e);};
+  const up=e=>{if(!st)return;const s=st;st=null;clearInterval(scrollT);scrollT=null;
+    document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
+    if(!s.on)return;this.noClick=true;setTimeout(()=>{this.noClick=false;},0);
+    if(s.box)s.box.remove();if(s.ghost)s.ghost.remove();clearHot();this.ex.classList.remove('ex-dragging');if(s.repaint)this.paintSel();
+    if(s.mode==='drag'&&s.t){const items=this.selected();if(items.length)this.xfer(true,items.map(x=>x.path),s.t.path);}};
+  body.addEventListener('mousedown',e=>{if(e.button!==0||U.layerCount())return;
+    if(e.target.closest('.hd,a,button,input'))return;
+    let it=e.target.closest('[data-ix]');
+    // 詳細資料、清單這類整行的檢視：按在名稱（圖示、檔名）上是拖曳，按在同一行的其他空白處是圈選（同 Windows）
+    if(it&&it.classList.contains('row')&&!e.target.closest('.nmc,.thumb,.tx,.chk'))it=null;
+    if(it){if(!okMove()||e.shiftKey||e.ctrlKey||e.metaKey)return;e.preventDefault();st={mode:'drag',x:e.clientX,y:e.clientY,path:it.dataset.p};}
+    else{if(e.offsetX>body.clientWidth&&e.target===body)return;e.preventDefault();
+      st={mode:'band',x:e.clientX,y:e.clientY,p:pos(e),keep:(e.ctrlKey||e.metaKey||this.multi)?new Set(this.sel):new Set()};
+      if(!e.ctrlKey&&!e.metaKey&&!this.multi&&this.sel.size){this.sel.clear();this.paintSel();}}
+    document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);});
+};
 Explorer.prototype.render=function(keepScroll){
   let list=this.deep||this.entries;
   if(this.q&&!this.deep){const q=this.q.toLowerCase();list=list.filter(e=>e.name.toLowerCase().includes(q));}
@@ -184,6 +235,7 @@ Explorer.prototype.itemHtml=function(e,i){
   return '<div class="row it" '+at+'>'+ck+th+'<span class="tx"><span class="nm">'+U.esc(e.name)+'</span><span class="meta">'+U.dt(e.mtime)+'｜'+t[2]+'</span>'+note+'</span><span class="sz" style="color:var(--'+t[1]+'-t)">'+sz+'</span></div>';
 };
 Explorer.prototype.onItem=function(ev,dbl){
+  if(!dbl&&this.noClick)return;
   const it=ev.target.closest('[data-ix]'); if(!it)return;
   const i=+it.dataset.ix, e=this.shown[i]; if(!e)return;
   if(this.opt.desktop){
@@ -248,7 +300,11 @@ Explorer.prototype.actDelete=async function(){const s=this.selected();if(!s.leng
 Explorer.prototype.actCopy=async function(move){const s=this.selected();if(!s.length)return;
   const dest=await pickFolder(this.src.destSource||this.src,this.src.destStart?this.src.destStart(this.path):this.path,move?'搬移到':'複製到');
   if(dest==null)return;
-  this.wrapOp(move?'搬移中…':'複製中…',()=>(move?this.src.move:this.src.copy).call(this.src,s.map(e=>e.path),dest),move?'已搬移':'已複製');};
+  this.xfer(move,s.map(e=>e.path),dest);};
+/** 複製／搬移：來源有同名偵測（電腦本機）就先問，按取消就不做 */
+Explorer.prototype.xfer=async function(move,ps,dest){let m;
+  if(this.src.askConflict){m=await this.src.askConflict(ps,dest);if(m==null)return;}
+  this.wrapOp(move?'搬移中…':'複製中…',()=>(move?this.src.move:this.src.copy).call(this.src,ps,dest,m),move?'已搬移':'已複製');};
 
 /** 選資料夾（複製、搬移、存檔的目的地） */
 function pickFolder(src,start,title){return new Promise(res=>{

@@ -1,17 +1,17 @@
 {
  "desktop": {
-  "native": 2,
-  "version": "1.0.24",
+  "native": 3,
+  "version": "1.0.25",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
-   "renderer/desktop.css": "b06cec312980ee5209d5fded2d8e3a93132d6a10707b80882577ab5ba1e066cd",
-   "renderer/desktop.js": "6c1cefe7329dbd8aeca4bc2e6c2932db9b4f01b89b79651f5001349a0fb38764",
+   "renderer/desktop.css": "d9cf45987b9433b5bc5a778b3222ee04d736ed49e693f49898e16cbd0403be71",
+   "renderer/desktop.js": "ed740da8e5c76f80cae87de04e28a1587b591638c5a8f9031bd37219f50ad92a",
    "renderer/index.html": "d2fba5105afc3610bfa5f8845c8475cb93422f028f7ea926f413ac20d16fcd92",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
-   "shared/explorer.js": "683f0436176e9e50b64b7a3c3068cb09ad7bb869fb2aec28a508696ef64e164d",
+   "shared/explorer.js": "82e772e49cbe083e0cc7e1ced2fade45ee217c5165a8b690302a4fcb0e3b6c45",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",
    "shared/fonts/files/huninn-chinese-traditional-400-normal-1.woff2": "c747afcc057dbaf0ff7f0afc7c9e5d59b056175d4915cf1e8ff6d50ead6cb29b",
    "shared/fonts/files/huninn-chinese-traditional-400-normal-10.woff2": "cf7824e5ac16eb822fb441fd8776e7acf0cd3a668a3438656a1f3721d1a60e27",
@@ -132,14 +132,14 @@
    "shared/img/coral.png": "3df006a5bac658a7b17720b9eb1c8bea18a5998f35779394ca970f7eaf715061",
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
-   "shared/surge.css": "4c0ee1d66ef61d786116b103bcbf62c7e92ccb8de9a222d9b048508f14ca6c91",
+   "shared/surge.css": "1ea1d151a1c5de9a04ea20599c5b523ffaa4abd938c65b837e005d895c278f94",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
    "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8"
   }
  },
  "phone": {
   "native": 1,
-  "version": "1.0.14",
+  "version": "1.0.15",
   "files": {
    "www/index.html": [
     "0dcf1be77995c6da4f891d391ae9d74523c771817c4355e744827be040e40981",
@@ -154,7 +154,7 @@
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
-    "683f0436176e9e50b64b7a3c3068cb09ad7bb869fb2aec28a508696ef64e164d",
+    "82e772e49cbe083e0cc7e1ced2fade45ee217c5165a8b690302a4fcb0e3b6c45",
     "shared/assets/www/explorer.js"
    ],
    "www/fonts/LICENSE-Huninn.txt": [
@@ -638,7 +638,7 @@
     "shared/assets/www/img/logo.png"
    ],
    "www/surge.css": [
-    "4c0ee1d66ef61d786116b103bcbf62c7e92ccb8de9a222d9b048508f14ca6c91",
+    "1ea1d151a1c5de9a04ea20599c5b523ffaa4abd938c65b837e005d895c278f94",
     "shared/assets/www/surge.css"
    ],
    "www/treemap.js": [

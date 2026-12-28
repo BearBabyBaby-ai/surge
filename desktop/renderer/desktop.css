@@ -166,3 +166,9 @@ table.dv tr:last-child td,table.dv tr:last-child th{border-bottom:0}
 .an-cloud .cr-acct .btn{height:32px}
 .xfer .xr{min-width:190px;text-align:center;color:#5e4a3e;font-size:13px;white-space:nowrap}
 .ex-path .an-dupb+.an-multi{margin-left:8px}
+
+/* 搬移、複製遇到同名 */
+.cf-list{margin:6px 0 4px;padding-left:20px;font-size:14px;color:var(--ink2);max-height:180px;overflow:auto}
+.cf-list li{margin:3px 0}
+.cf-same{margin-left:8px;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--g-p);color:var(--g-t)}
+.cf-acts{flex-wrap:wrap}
