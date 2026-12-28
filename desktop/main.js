@@ -9,6 +9,9 @@ const S = require('./lib/server');
 const A = require('./lib/adb');
 const O = require('./lib/optimize');
 const G = require('./lib/gdrive');
+const U = require('./lib/updater');
+// 底層編號：main.js、lib、preload 有改就要加一（舊安裝檔就不會套用新畫面檔，要重下安裝檔）
+const NATIVE = (() => { try { return require('./package.json').surgeNative || 1; } catch (e) { return 1; } })();
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'surge', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 let win = null;
@@ -32,6 +35,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  U.init(app, path.join(__dirname, 'renderer'), sharedDir());
   A.init(process.resourcesPath, __dirname);
   G.init(app, shell, safeStorage, d => { if (win) win.webContents.send('xfer:progress', d); });
   protocol.handle('surge', async req => {
@@ -45,12 +49,15 @@ app.whenReady().then(() => {
     }
     if (u.host === 'app') {
       let p = decodeURIComponent(u.pathname).replace(/^\/+/, '');
-      const file = p.startsWith('shared/') ? path.join(sharedDir(), p.slice(7)) : path.join(__dirname, 'renderer', p);
+      if (p.split(/[\\/]/).includes('..')) return new Response('not found', { status: 404 });
+      const file = U.resolve(p.startsWith('shared/') ? p : 'renderer/' + p);
       try { return new Response(fs.readFileSync(file), { headers: { 'Content-Type': mimeOf(file) } }); } catch (e) { return new Response('not found', { status: 404 }); }
     }
     return new Response('', { status: 404 });
   });
   createWindow();
+  // 線上更新：開啟後檢查 GitHub 上的新畫面檔，下載驗證好才通知畫面
+  setTimeout(async () => { try { const v = await U.check(NATIVE); if (v && win) win.webContents.send('update:ready', { version: v }); } catch (e) {} }, 4000);
 });
 app.on('window-all-closed', async () => { await A.stopMirror(); S.stop(); app.quit(); });
 
@@ -77,7 +84,7 @@ h('opt:p2p', off => O.p2pSet(off));
 h('fs:list', (p) => F.list(app, p));
 // 版本：原本版（main）或外出版（outdoor），打包時寫進 package.json 的 surgeEdition
 const EDITION = (() => { try { return require('./package.json').surgeEdition || 'main'; } catch (e) { return 'main'; } })();
-h('fs:search', (p, q) => F.search(app, p, q, EDITION));
+h('fs:search', (p, q, o) => F.search(app, p, q, EDITION, o));
 h('fs:searchStop', () => F.stopSearch());
 h('fs:mkdir', (d, n) => F.mkdir(d, n));
 h('fs:rename', (p, n) => F.rename(p, n));
@@ -92,12 +99,20 @@ h('fs:root', () => F.root(app));
 h('fs:special', () => F.special(app));
 h('fs:driveRoots', () => F.driveRoots());
 h('fs:pickDir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
-h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: app.getVersion(), edition: EDITION }));
+h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: U.version(), edition: EDITION }));
+h('update:apply', () => { if (win) win.webContents.reload(); return true; });
 
 
 // ---------- Google 雲端硬碟（使用者自己的帳號） ----------
 h('gd:status', () => G.status());
-h('gd:login', () => G.login());
+// 登入完（成功或取消）把 Surge 視窗叫回最前面
+function bringFront() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.setAlwaysOnTop(true); win.moveTop(); win.focus(); app.focus({ steal: true });
+  setTimeout(() => { if (win) win.setAlwaysOnTop(false); }, 600);
+}
+h('gd:login', async () => { try { return await G.login(); } finally { bringFront(); } });
 h('gd:logout', (who) => G.logout(who));
 h('gd:req', (who, method, url, body) => G.req(who, method, url, body));
 h('gd:upload', async (who, p, parentId) => { await G.uploadPath(who, p, parentId); return true; });

@@ -143,6 +143,7 @@ public class Bridge {
             case "copy": FileOps.copy(act, a.getJSONArray("paths"), a.getString("dest"), false, overallProg); return true;
             case "move": FileOps.copy(act, a.getJSONArray("paths"), a.getString("dest"), true, overallProg); return true;
             case "open": open(a.getString("path")); return true;
+            case "applyUpdate": ui.post(web::reload); return true;
             case "pickResult": pickResult(a.getJSONArray("paths")); return true;
             case "upload": upload(a.getJSONArray("paths")); return true;
             case "apps": return apps();

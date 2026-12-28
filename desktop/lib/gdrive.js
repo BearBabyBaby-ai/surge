@@ -97,7 +97,7 @@ module.exports = {
           accts = accts.filter(x => x.email !== email);
           accts.push({ email, refresh: o.refresh_token, access: o.access_token, exp: Date.now() + (o.expires_in || 3600) * 1000 });
           save();
-          page('已登入 ' + email + '，可以關掉這個分頁回到 Surge。');
+          page('已登入 ' + email + '，Surge 已經跳回前面，這個分頁可以關掉。');
           finish(null, { email });
         } catch (e) { page('登入失敗：' + e.message); finish(e); }
       });

@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                return LocalContent.handle(MainActivity.this, r.getUrl());
+                return LocalContent.handle(MainActivity.this, r.getUrl(), r.getRequestHeaders());
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -47,8 +47,13 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        Updater.init(this);
         bridge.setLaunchIntent(getIntent());
         web.loadUrl("https://" + LocalContent.HOST + "/app/index.html");
+        // 線上更新：開啟後檢查 GitHub 上的新畫面檔，下載驗證好才通知畫面
+        new Thread(() -> {
+            try { Thread.sleep(4000); String v = Updater.check(getApplicationContext()); if (v != null) bridge.emit("updateReady", new org.json.JSONObject().put("version", v).toString()); } catch (Exception ignored) {}
+        }).start();
     }
 
     @Override

@@ -78,7 +78,7 @@ function phoneSource(root,rootLabel,extra){
     delete:ps=>call('delete',{paths:ps}),
     copy:(ps,d)=>{const stop=xferRun('複製中');return call('copy',{paths:ps,dest:d}).finally(stop);},
     move:(ps,d)=>{const stop=xferRun('搬移中');return call('move',{paths:ps,dest:d}).finally(stop);},
-    open:e=>call('open',{path:e.path}).catch(er=>U.toast(er.message)),
+    open:(e,x)=>openLocal(e,x),
     actions:[]
   };
   if(root!==ROOT){s.destSource=phoneSource(ROOT);}
@@ -137,6 +137,32 @@ function explorerScreen(title,sub,src,opt){
     back:()=>ex&&ex.back(),
     resume:()=>{if(ex&&opt.reloadOnResume)ex.refresh();},
     destroy:()=>ex&&ex.destroy()};
+}
+// ---------- 手機的圖片、影片直接在 Surge 裡看（其他檔案照舊交給手機的 App） ----------
+const isMedia=e=>e&&!e.dir&&(e.type==='image'||e.type==='video'||/\.(jpe?g|png|gif|webp|bmp|heic|heif|mp4|webm|mkv|mov|3gp|m4v)$/i.test(e.name||e.path||''));
+const isVideo=e=>e.type==='video'||/\.(mp4|webm|mkv|mov|3gp|m4v)$/i.test(e.name||e.path||'');
+function openLocal(e,x){
+  if(!isMedia(e)){call('open',{path:e.path}).catch(er=>U.toast(er.message));return;}
+  let list=((x&&x.shown)||[e]).filter(isMedia); let i=list.findIndex(o=>o.path===e.path); if(i<0){list=[e];i=0;}
+  const v=U.el('<div class="viewer" role="dialog"><div class="v-top"><span class="v-name ell"></span><button class="btn out" data-a="ext">其他 App</button><button class="v-x" data-a="close" aria-label="關閉">'+U.ic('x','#5e4a3e',22)+'</button></div><div class="v-stage"></div><div class="v-foot"><button class="v-nav" data-a="prev" aria-label="上一個">‹</button><span class="v-count"></span><button class="v-nav" data-a="next" aria-label="下一個">›</button></div></div>');
+  const stage=v.querySelector('.v-stage'); let zoom=false;
+  const show=()=>{const it=list[i];zoom=false;v.classList.remove('zoom');
+    v.querySelector('.v-name').textContent=it.name||'';v.querySelector('.v-count').textContent=(i+1)+' / '+list.length;
+    v.querySelector('[data-a="prev"]').disabled=i<=0;v.querySelector('[data-a="next"]').disabled=i>=list.length-1;
+    const src='/file?path='+enc(it.path)+'&t='+(it.mtime||0);
+    stage.innerHTML=isVideo(it)?'<video src="'+src+'" controls autoplay playsinline></video>':'<img src="'+src+'" alt="">';
+    stage.scrollTop=0;stage.scrollLeft=0;};
+  const go=d=>{if(i+d<0||i+d>=list.length)return;i+=d;show();};
+  const close=U.layer(v,()=>{const vd=stage.querySelector('video');if(vd){vd.pause();vd.removeAttribute('src');vd.load();}});
+  v.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+    if(a==='close')close();else if(a==='prev')go(-1);else if(a==='next')go(1);else if(a==='ext')call('open',{path:list[i].path}).catch(er=>U.toast(er.message));});
+  // 左右滑換上一張、下一張；圖片點兩下放大／縮回
+  let sx=null,sy=0;
+  stage.addEventListener('touchstart',ev=>{if(zoom||ev.touches.length!==1||ev.target.tagName==='VIDEO'){sx=null;return;}sx=ev.touches[0].clientX;sy=ev.touches[0].clientY;},{passive:true});
+  stage.addEventListener('touchend',ev=>{if(sx===null)return;const t=ev.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)go(dx<0?1:-1);});
+  let lastTap=0;
+  stage.addEventListener('click',ev=>{if(ev.target.tagName!=='IMG')return;const now=Date.now();if(now-lastTap<320){zoom=!zoom;v.classList.toggle('zoom',zoom);lastTap=0;}else lastTap=now;});
+  show();
 }
 function openExplorer(title,sub,src,opt){push(explorerScreen(title,sub,src,opt));}
 
@@ -262,7 +288,7 @@ function filesScreen(){
   async function onClick(e){
     const m=e.target.closest('[data-m]'); if(m){mode=m.dataset.m;draw();return;}
     const c=e.target.closest('[data-c]'); if(c){openCat(c.dataset.c);return;}
-    const r=e.target.closest('[data-r]'); if(r){const l=el.querySelector('#f-rec')._list;const it=l&&l[+r.dataset.r];if(it)call('open',{path:it.path}).catch(er=>U.toast(er.message));return;}
+    const r=e.target.closest('[data-r]'); if(r){const l=el.querySelector('#f-rec')._list;const it=l&&l[+r.dataset.r];if(it)openLocal(it,{shown:l});return;}
     const a=e.target.closest('[data-a]'); if(!a)return;
     if(a.dataset.a==='upload')openExplorer('上傳','選擇要上傳的檔案',phoneSource(ROOT),{multi:true});
     else if(a.dataset.a==='qr')scanQR();
@@ -487,6 +513,8 @@ async function boot(){
   switchTab(li.path?'files':'opt');
   if(li.path)openExplorer('檔案管理','',phoneSource(ROOT),{path:li.path});
 }
+// 線上更新：新的畫面檔已下載好
+on('updateReady',async d=>{if(await U.confirmBox('Surge 已更新到 '+(d&&d.version||'新版'),'新的畫面與功能已下載好，要現在套用嗎？畫面會重新載入；也可以等下次開啟 Surge 再套用。','立即套用'))call('applyUpdate');});
 on('launch',d=>{if(d&&d.path){if(tab!=='files')switchTab('files');openExplorer('檔案管理','',phoneSource(ROOT),{path:d.path});}});
 boot();
 })();

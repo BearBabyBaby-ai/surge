@@ -58,6 +58,9 @@ Explorer.prototype.build=function(){
       else if(e.key==='F5'){e.preventDefault();this.load();}
       else if(e.key==='Enter'&&this.sel.size===1){const p=[...this.sel][0];const en=this.shown.find(x=>x.path===p);if(en)this.openEntry(en);}};
     document.addEventListener('keydown',this.keyH);
+    // 滑鼠側邊的「返回」鍵：回上一層（只作用在現在看得到的檔案總管）
+    this.mouseH=e=>{if(e.button!==3)return;e.preventDefault();if(e.type!=='mouseup')return;if(!this.ex.isConnected||!this.ex.offsetParent||U.layerCount())return;this.back();};
+    document.addEventListener('mousedown',this.mouseH);document.addEventListener('mouseup',this.mouseH);
   }
   this.svLabels();
 };

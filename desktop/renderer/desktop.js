@@ -2,7 +2,7 @@
 (function(){
 const U=window.SUI, X=window.SExplorer, api=window.surge;
 const $=s=>document.querySelector(s), enc=encodeURIComponent;
-let SEP='\\', EDITION='main';
+let SEP='\\', EDITION='main', SEARCH_SYS=false; // SEARCH_SYS：原本版搜尋是否包含系統副檔名
 const GD=window.GD;
 // 多個 Google 帳號：ACC 是這台電腦登入過的帳號，cur 是目前操作的帳號
 let ACC=[], cur=null;
@@ -34,7 +34,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.datase
 /** 檔案總管搜尋：原本版搜全部磁碟（排除系統副檔名）；外出版搜使用者六個資料夾加 D 槽。搜尋中可按停止，停止時列出已找到的 */
 async function localSearch(q){
   const t=setTimeout(()=>{const b=document.querySelector('.busy > div');if(b&&!b.querySelector('.bstop')){const btn=U.el('<button class="btn out bstop" style="height:34px;margin-left:8px">停止</button>');btn.onclick=()=>api.fs_searchStop();b.appendChild(btn);}},50);
-  try{return await api.fs_search('',q);}finally{clearTimeout(t);}
+  try{return await api.fs_search('',q,{sys:SEARCH_SYS});}finally{clearTimeout(t);}
 }
 function localSource(){
   const s={root:'',sep:SEP,trash:true,
@@ -131,7 +131,9 @@ function setExplorer(kind,path){
   exSrcKind=kind; if(ex)ex.destroy();
   const src=kind==='phone'?phoneSource():kind==='cloud'?cloudSource():localSource();
   ex=new X.Explorer($('#ex-host'),{source:src,path,desktop:true,prefsKey:'desk-'+kind,defaultView:'detail',onPath:()=>markSide()});
-  if(kind==='local'&&ex.search){const ph=EDITION==='outdoor'?'搜尋桌面、下載、文件、圖片、影片、音樂和 D 槽':'搜尋全部磁碟';ex.search.placeholder=ph;ex.search.setAttribute('aria-label',ph);}
+  if(kind==='local'&&ex.search){const ph=EDITION==='outdoor'?'搜尋桌面、下載、文件、圖片、影片、音樂和 D 槽':'搜尋全部磁碟';ex.search.placeholder=ph;ex.search.setAttribute('aria-label',ph);
+    if(EDITION!=='outdoor'){const b=U.el('<button type="button" class="sx-sys'+(SEARCH_SYS?' on':'')+'" aria-pressed="'+SEARCH_SYS+'" title="搜尋時包含系統用的檔案（dll、sys、log 等）">含系統檔</button>');
+      b.onclick=e=>{e.preventDefault();SEARCH_SYS=!SEARCH_SYS;b.classList.toggle('on',SEARCH_SYS);b.setAttribute('aria-pressed',SEARCH_SYS);};ex.search.parentNode.appendChild(b);}}
   $('#ex-title').innerHTML=kind==='cloud'?U.bubble('upload','c',34,18)+'Google 雲端硬碟（'+U.esc(cur||'')+'）':U.bubble(kind==='phone'?'phone':'fold',kind==='phone'?'g':'y',34,18)+(kind==='phone'?'手機檔案（'+U.esc(state.link.name)+'）':'檔案總管');
   const hint=$('#ex-hint');if(hint)hint.textContent=kind==='cloud'?'雙擊檔案用瀏覽器開啟；刪除會移到雲端硬碟的垃圾桶':'可把檔案直接拖進來';
   markSide();
@@ -188,6 +190,8 @@ function initAnalysis(){
   });
   $('#an-stop').onclick=()=>{api.scan_stop();scanning=false;$('#an-prog').classList.add('hidden');U.toast('已停止');};
   $('#an-up').onclick=()=>{if(anPath&&anPath!==anRoot)openNode(anParent(anPath));};
+  // 滑鼠側邊的「返回」鍵：檔案分析回上一層
+  document.addEventListener('mouseup',e=>{if(e.button!==3)return;const b=$('#an-up');if(b&&b.offsetParent&&!b.disabled&&!U.layerCount())b.click();});
   $('#an-crumbs').onclick=e=>{const a=e.target.closest('a[data-p]');if(a)openNode(a.dataset.p);};
   $('#an-multi').onclick=()=>setAnMulti(!anMulti);
   const cv=$('#tm canvas'), tip=$('#tm .tip');
@@ -541,7 +545,7 @@ const optSel=new Set();
 function initOpt(){
   optInit=true;
   const pg=$('#pg-opt');
-  pg.innerHTML='<div class="opt">'+
+  pg.innerHTML='<div class="optpg">'+
     '<div class="panel glass o-sys" id="o-sys"><h2>'+U.ic('pc','#0b7285',22)+'這台電腦</h2><div class="o-load"><span class="spin"></span>偵測系統中…</div></div>'+
     '<div class="panel glass o-clean"><h2>'+U.ic('broom','#b45a12',22)+'清理<span class="sp"></span><button class="btn k-g" id="o-clean-go" disabled>清除勾選項目</button></h2><div id="o-clean"><div class="o-load"><span class="spin"></span>計算中…</div></div></div>'+
     '<div class="panel glass o-speed"><h2>'+U.ic('bolt','#5f3dc4',22)+'加速</h2><div id="o-speed"><div class="o-load"><span class="spin"></span>讀取中…</div></div></div>'+
@@ -681,4 +685,6 @@ async function doDnsTest(){
   explorerPage(); show('explorer'); statusBar();
   poll(); pollT=setInterval(poll,3000);
 })();
+// 線上更新：新的畫面檔已下載好
+api.on('update:ready',async d=>{if(await U.confirmBox('Surge 已更新到 '+(d.version||'新版'),'新的畫面與功能已下載好，要現在套用嗎？畫面會重新載入；也可以等下次開啟 Surge 再套用。','立即套用'))api.update_apply();});
 })();

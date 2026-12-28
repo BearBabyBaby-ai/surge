@@ -56,12 +56,28 @@ async function root(app) {
   return out;
 }
 
+/** Windows 設成「隱藏＋系統」的項目（例如 Documents and Settings），Windows 檔案總管預設不顯示 */
+function hiddenSystem(p) {
+  if (!isWin) return Promise.resolve(new Set());
+  return new Promise(ok => {
+    require('child_process').execFile('cmd.exe', ['/d', '/u', '/c', 'dir', '/a:hs', '/b', p], { windowsHide: true, timeout: 4000, encoding: 'buffer', maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
+      if (!out || !out.length) return ok(new Set());
+      ok(new Set(out.toString('utf16le').split(/\r?\n/).map(x => x.trim().toLowerCase()).filter(Boolean)));
+    });
+  });
+}
+function friendly(e) {
+  if (e && (e.code === 'EPERM' || e.code === 'EACCES')) return new Error('Windows 不允許開啟這個資料夾');
+  if (e && e.code === 'ENOENT') return new Error('找不到這個資料夾');
+  return e;
+}
 async function list(app, p, hidden) {
   if (!p) return root(app);
-  const names = await fsp.readdir(p, { withFileTypes: true });
+  let names; try { names = await fsp.readdir(p, { withFileTypes: true }); } catch (e) { throw friendly(e); }
+  const hs = hidden ? new Set() : await hiddenSystem(p);
   const out = [];
   await Promise.all(names.map(async d => {
-    if (!hidden && (d.name.startsWith('.') || d.name === 'desktop.ini' || d.name === 'Thumbs.db' || d.name === '$RECYCLE.BIN' || d.name === 'System Volume Information')) return;
+    if (!hidden && (hs.has(d.name.toLowerCase()) || d.name.startsWith('.') || d.name === 'desktop.ini' || d.name === 'Thumbs.db' || d.name === '$RECYCLE.BIN' || d.name === 'System Volume Information')) return;
     const e = await entry(path.join(p, d.name), d.name);
     if (e) {
       if (e.dir) { try { e.count = (await fsp.readdir(e.path)).length; } catch (er) { e.count = null; } }
@@ -80,7 +96,8 @@ function stopSearch() { searchSeq++; return true; }
  * 原本版：全部磁碟，排除系統用的副檔名
  * 外出版：C 槽使用者的桌面、下載、文件、圖片、影片、音樂 ＋ D 槽
  */
-async function search(app, p, q, edition) {
+async function search(app, p, q, edition, opt) {
+  const skipSys = edition !== 'outdoor' && !(opt && opt.sys); // 原本版預設排除系統副檔名，勾「含系統檔」就不排除
   const k = q.toLowerCase(); const out = []; const seen = new Set();
   const my = ++searchSeq;
   const outdoor = edition === 'outdoor';
@@ -89,23 +106,9 @@ async function search(app, p, q, edition) {
     roots = ['desktop', 'downloads', 'documents', 'pictures', 'videos', 'music'].map(n => { try { return app.getPath(n); } catch (e) { return null; } }).filter(x => x && fs.existsSync(x));
     if (isWin && fs.existsSync('D:\\')) roots.push('D:\\');
   } else roots = drives();
-  async function walk(d, depth) {
-    if (depth > 40 || my !== searchSeq) return;
-    let names; try { names = await fsp.readdir(d, { withFileTypes: true }); } catch (e) { return; }
-    for (const n of names) {
-      if (my !== searchSeq) return;
-      if (n.isSymbolicLink() || n.name.startsWith('.') || n.name === '$RECYCLE.BIN' || n.name === 'System Volume Information') continue;
-      const full = path.join(d, n.name), isDir = n.isDirectory();
-      if (n.name.toLowerCase().includes(k)) {
-        const ext = isDir ? '' : (n.name.lastIndexOf('.') > 0 ? n.name.slice(n.name.lastIndexOf('.') + 1).toLowerCase() : '');
-        if (!(!outdoor && SYS_EXT.has(ext)) && !seen.has(full.toLowerCase())) { const e = await entry(full, n.name); if (e) { e.loc = d; seen.add(full.toLowerCase()); out.push(e); } }
-      }
-      if (isDir) await walk(full, depth + 1);
-    }
-  }
   const list = roots.filter(r => !roots.some(o => o !== r && r.toLowerCase().startsWith(o.toLowerCase().replace(/[\\/]*$/, path.sep)))); // 已在別的範圍裡的不重複搜
-  if (outdoor) {
-    // 外出版加速：同時讀多個資料夾（不用一個等一個）
+  {
+    // 加速：同時讀多個資料夾（不用一個等一個），兩個版本都用
     const queue = list.map(r => [r, 0]); let busy = 0;
     await new Promise(done => {
       const pump = () => {
@@ -118,7 +121,10 @@ async function search(app, p, q, edition) {
               if (n.isSymbolicLink() || n.name.startsWith('.') || n.name === '$RECYCLE.BIN' || n.name === 'System Volume Information') continue;
               const full = path.join(d, n.name);
               if (n.isDirectory() && depth < 40) queue.push([full, depth + 1]);
-              if (n.name.toLowerCase().includes(k) && !seen.has(full.toLowerCase())) { seen.add(full.toLowerCase()); hits.push(entry(full, n.name)); }
+              if (n.name.toLowerCase().includes(k) && !seen.has(full.toLowerCase())) {
+                if (skipSys && !n.isDirectory()) { const i = n.name.lastIndexOf('.'); if (i > 0 && SYS_EXT.has(n.name.slice(i + 1).toLowerCase())) continue; }
+                seen.add(full.toLowerCase()); hits.push(entry(full, n.name));
+              }
             }
             for (const e of await Promise.all(hits)) if (e) { e.loc = d; out.push(e); }
           }, () => {}).finally(() => { busy--; if (!busy && !queue.length) done(); else pump(); });
@@ -127,8 +133,6 @@ async function search(app, p, q, edition) {
       };
       pump();
     });
-  } else {
-    for (const r of list) await walk(r, 0);
   }
   return out;
 }

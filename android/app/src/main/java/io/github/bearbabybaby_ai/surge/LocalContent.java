@@ -29,13 +29,17 @@ final class LocalContent {
         @Override protected int sizeOf(String k, byte[] v) { return v.length; }
     };
 
-    static WebResourceResponse handle(Context c, Uri u) {
+    static WebResourceResponse handle(Context c, Uri u) { return handle(c, u, null); }
+
+    static WebResourceResponse handle(Context c, Uri u, Map<String, String> reqHeaders) {
         if (!HOST.equals(u.getHost())) return null;
         String p = u.getPath() == null ? "" : u.getPath();
         try {
             if (p.startsWith("/app/")) {
                 String a = "www/" + p.substring(5);
-                return resp(mime(a), c.getAssets().open(a), false);
+                if (a.contains("..")) return null;
+                File o = Updater.override(a); // 線上更新過的畫面檔
+                return resp(mime(a), o != null ? new FileInputStream(o) : c.getAssets().open(a), false);
             }
             if (p.equals("/thumb")) {
                 String path = u.getQueryParameter("path");
@@ -50,12 +54,44 @@ final class LocalContent {
             }
             if (p.equals("/file")) {
                 File f = new File(u.getQueryParameter("path"));
-                return resp(mime(f.getName()), new FileInputStream(f), false);
+                String range = null;
+                if (reqHeaders != null) for (Map.Entry<String, String> e : reqHeaders.entrySet()) if ("range".equalsIgnoreCase(e.getKey())) range = e.getValue();
+                if (range != null) return partial(f, range);
+                WebResourceResponse r = resp(mime(f.getName()), new FileInputStream(f), false);
+                Map<String, String> h = r.getResponseHeaders(); h.put("Accept-Ranges", "bytes"); h.put("Content-Length", String.valueOf(f.length())); r.setResponseHeaders(h);
+                return r;
             }
         } catch (Exception e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "none", cors(), new ByteArrayInputStream(new byte[0]));
         }
         return null;
+    }
+
+    /** 影片拖曳進度要用的分段讀取（Range） */
+    private static WebResourceResponse partial(File f, String range) throws Exception {
+        long len = f.length();
+        long start = 0, end = len - 1;
+        String r = range.trim().toLowerCase();
+        if (r.startsWith("bytes=")) {
+            String[] a = r.substring(6).split(",")[0].split("-", -1);
+            if (a[0].isEmpty()) { long n = Long.parseLong(a[1]); start = Math.max(0, len - n); }
+            else { start = Long.parseLong(a[0]); if (a.length > 1 && !a[1].isEmpty()) end = Math.min(len - 1, Long.parseLong(a[1])); }
+        }
+        if (start >= len) start = Math.max(0, len - 1);
+        final long count = end - start + 1;
+        FileInputStream in = new FileInputStream(f);
+        long skipped = 0; while (skipped < start) { long k = in.skip(start - skipped); if (k <= 0) break; skipped += k; }
+        InputStream lim = new InputStream() {
+            long left = count;
+            @Override public int read() throws java.io.IOException { if (left <= 0) return -1; int b = in.read(); if (b >= 0) left--; return b; }
+            @Override public int read(byte[] b, int off, int n) throws java.io.IOException { if (left <= 0) return -1; int k = in.read(b, off, (int) Math.min(n, left)); if (k > 0) left -= k; return k; }
+            @Override public void close() throws java.io.IOException { in.close(); }
+        };
+        Map<String, String> h = cors();
+        h.put("Accept-Ranges", "bytes");
+        h.put("Content-Range", "bytes " + start + "-" + end + "/" + len);
+        h.put("Content-Length", String.valueOf(count));
+        return new WebResourceResponse(mime(f.getName()), null, 206, "Partial Content", h, lim);
     }
 
     private static Map<String, String> cors() {

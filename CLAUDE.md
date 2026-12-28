@@ -27,3 +27,9 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    APK 用 key 資料夾 signing.keystore；電腦安裝檔用 熊寶_程式碼簽章.pfx（osslsigncode sign -h sha256，verify 簽章者為「熊寶」）。
    密碼見 key 資料夾說明檔，不寫進程式庫。
 9. 每次修改前先在雲端「更新記錄」資料夾留修改前備份，改完更新總表與更新紀錄。
+11. 線上更新（2026/12/28 起，電腦 1.0.23、手機 1.0.13 開始有）：App 開啟後讀 update/web.json，只換畫面與功能邏輯的程式檔
+   （電腦 desktop/renderer、shared/assets/www；手機 assets/www、shared/assets/www），下載後逐檔核對 SHA-256 才換上，使用者按「立即套用」或下次開啟生效。
+   更新檔只放在程式自己的資料夾（電腦 userData/web-update、手機 App 內部 files/web-update），不是使用者資料；重裝不同版本的安裝檔時自動清掉。
+   每次改完畫面檔都要執行 node scripts/update-manifest.js 產生 update/web.json 一起推上去。
+   底層有改（電腦 main.js、lib、preload；手機 Java、AndroidManifest）時，先把 desktop/package.json 的 surgeNative、Updater.java 的 NATIVE 加一，
+   舊安裝檔就不會套用新畫面檔，要重下安裝檔。

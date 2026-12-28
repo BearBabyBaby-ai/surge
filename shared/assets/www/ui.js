@@ -75,5 +75,5 @@ function xtrack(total){const r=xrate();let base=0,name=null,curT=0,last=0;
     if(tot>0)pct=Math.min(100,done/tot*100);else pct=d.total?Math.min(100,d.got/d.total*100):0;
     const rem=tot>0?tot-done:(d.total?d.total-d.got:-1);
     return {pct,speed:sp,speedTxt:speedTxt(sp),eta:sp>0&&rem>=0?etaTxt(rem/sp):'',etaThis:!(tot>0)};};}
-window.SUI={setBase:b=>{BASE=b;},xtrack,speedTxt,etaTxt,P,SOLID,TYPE,ic,bubble,esc,size,dt,num,el,sheet,dialog,confirmBox,prompt,toast,busy,closeTop,layerCount:()=>layers.length};
+window.SUI={setBase:b=>{BASE=b;},xtrack,speedTxt,etaTxt,P,SOLID,TYPE,ic,bubble,esc,size,dt,num,el,sheet,dialog,confirmBox,prompt,toast,busy,closeTop,layer:pushLayer,layerCount:()=>layers.length};
 })();
