@@ -10,3 +10,4 @@ desktop/www-shared/
 *.jks
 *.pfx
 desktop/lib/gdrive-secret.json
+desktop/lib/safebrowsing-key.json
