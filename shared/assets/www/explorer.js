@@ -17,8 +17,10 @@ Explorer.prototype.build=function(){
   const o=this.opt;
   this.host.innerHTML='';
   const ex=U.el('<div class="ex"></div>'); this.ex=ex; this.host.appendChild(ex);
-  ex.innerHTML='<div class="ex-top">'+
-    '<div class="ex-sv"><button class="btn out sort" data-a="sortv"></button><button class="btn out view" data-a="sortv2"></button><button class="btn out multi" data-a="multi" aria-pressed="false">多選</button></div>'+
+  const SV='<div class="ex-sv"><button class="btn out sort" data-a="sortv"></button><button class="btn out view" data-a="sortv2"></button><button class="btn out multi" data-a="multi" aria-pressed="false">多選</button></div>';
+  // 電腦端：第一排是功能鈕＋右邊排序、檢視、多選；第二排是返回、路徑、搜尋框
+  ex.innerHTML=(o.desktop?'<div class="ex-row1"><div class="ex-acts glass"></div>'+SV+'</div>':'')+'<div class="ex-top">'+
+    (o.desktop?'':SV)+
     '<div class="ex-batch hidden"><span></span><button data-a="all">全選</button><button data-a="cancel">取消多選</button></div>'+
     (o.desktop?
     '<div class="ex-path"><button class="ex-up" data-a="up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs"></div></div>'+
@@ -27,10 +29,10 @@ Explorer.prototype.build=function(){
     '<div class="ex-path"><button class="ex-up" data-a="up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs"></div>'+
     '<label class="ex-search">'+U.ic('search','#7d6b5f',18)+'<input type="search" placeholder="搜尋這裡的檔案" aria-label="搜尋這裡的檔案" enterkeyhint="search"></label>'+
     '<button class="ex-sbtn" data-a="sfind" aria-label="搜尋這裡的檔案">'+U.ic('search','#5e4a3e',20)+'</button></div>')+
-  '</div><div class="ex-body"></div><div class="ex-acts glass"></div>';
+  '</div><div class="ex-body"></div>'+(o.desktop?'':'<div class="ex-acts glass"></div>');
   this.body=ex.querySelector('.ex-body'); this.crumbs=ex.querySelector('.ex-crumbs'); this.batch=ex.querySelector('.ex-batch'); this.acts=ex.querySelector('.ex-acts');
   this.search=ex.querySelector('.ex-search input');
-  ex.querySelector('.ex-top').addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;
+  ex.addEventListener('click',e=>{const a=e.target.closest('.ex-top [data-a],.ex-sv [data-a]');if(!a)return;
     const k=a.dataset.a; if(k==='sortv'||k==='sortv2')this.svSheet(); else if(k==='multi')this.setMulti(!this.multi); else if(k==='all')this.selectAll(); else if(k==='cancel')this.setMulti(false); else if(k==='up')this.up(); else if(k==='sfind')this.toggleFind();});
   this.crumbs.addEventListener('click',e=>{const a=e.target.closest('a[data-p]');if(a)this.go(a.dataset.p);});
   let st; this.search.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(()=>{this.q=this.search.value.trim();this.deep=null;this.render();},150);});
