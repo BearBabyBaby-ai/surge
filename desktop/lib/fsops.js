@@ -103,10 +103,32 @@ async function search(app, p, q, edition) {
       if (isDir) await walk(full, depth + 1);
     }
   }
-  for (const r of roots) {
-    // 已經在前一個範圍裡的就不重複搜
-    if (roots.some(o => o !== r && r.toLowerCase().startsWith(o.toLowerCase().replace(/[\\/]*$/, path.sep)))) continue;
-    await walk(r, 0);
+  const list = roots.filter(r => !roots.some(o => o !== r && r.toLowerCase().startsWith(o.toLowerCase().replace(/[\\/]*$/, path.sep)))); // 已在別的範圍裡的不重複搜
+  if (outdoor) {
+    // 外出版加速：同時讀多個資料夾（不用一個等一個）
+    const queue = list.map(r => [r, 0]); let busy = 0;
+    await new Promise(done => {
+      const pump = () => {
+        if (my !== searchSeq) { if (!busy) done(); return; }
+        while (busy < 24 && queue.length) {
+          const [d, depth] = queue.shift(); busy++;
+          fsp.readdir(d, { withFileTypes: true }).then(async names => {
+            const hits = [];
+            for (const n of names) {
+              if (n.isSymbolicLink() || n.name.startsWith('.') || n.name === '$RECYCLE.BIN' || n.name === 'System Volume Information') continue;
+              const full = path.join(d, n.name);
+              if (n.isDirectory() && depth < 40) queue.push([full, depth + 1]);
+              if (n.name.toLowerCase().includes(k) && !seen.has(full.toLowerCase())) { seen.add(full.toLowerCase()); hits.push(entry(full, n.name)); }
+            }
+            for (const e of await Promise.all(hits)) if (e) { e.loc = d; out.push(e); }
+          }, () => {}).finally(() => { busy--; if (!busy && !queue.length) done(); else pump(); });
+        }
+        if (!busy && !queue.length) done();
+      };
+      pump();
+    });
+  } else {
+    for (const r of list) await walk(r, 0);
   }
   return out;
 }

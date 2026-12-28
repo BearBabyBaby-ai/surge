@@ -35,7 +35,10 @@ Explorer.prototype.build=function(){
   this.crumbs.addEventListener('click',e=>{const a=e.target.closest('a[data-p]');if(a)this.go(a.dataset.p);});
   let st; this.search.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(()=>{this.q=this.search.value.trim();this.deep=null;this.render();},150);});
   if(!o.desktop)this.search.addEventListener('blur',()=>{if(!this.search.value.trim())this.ex.classList.remove('sopen');});
-  this.search.addEventListener('keydown',e=>{if(e.key==='Enter'&&this.q&&this.src.search)this.deepSearch();});
+  this.search.addEventListener('keydown',e=>{if(e.key!=='Enter')return;
+    // 電腦端：中文輸入法選字確認的 Enter 不算搜尋；搜尋用框裡現在的字
+    if(this.opt.desktop){if(e.isComposing||e.keyCode===229)return;clearTimeout(st);this.q=this.search.value.trim();}
+    if(this.q&&this.src.search)this.deepSearch();});
   this.acts.addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b&&!b.disabled)this.doAct(+b.dataset.i);});
   this.body.addEventListener('click',e=>this.onItem(e,false));
   this.body.addEventListener('dblclick',e=>this.onItem(e,true));
@@ -90,9 +93,12 @@ Explorer.prototype.load=async function(keepScroll){
   this.render(); if(st)this.body.scrollTop=st;
 };
 Explorer.prototype.deepSearch=async function(){
-  const done=U.busy('搜尋中…');
-  try{this.deep=await this.src.search(this.path,this.q);}catch(e){U.toast(e.message||String(e));}
-  done(); this.render();
+  const done=U.busy('搜尋中…'), my=this.searchSeq=(this.searchSeq||0)+1, q=this.q;
+  let r=null;try{r=await this.src.search(this.path,q);}catch(e){U.toast(e.message||String(e));}
+  done();
+  // 被新的搜尋取代的那次，不顯示結果
+  if(this.opt.desktop&&(my!==this.searchSeq||q!==this.q))return;
+  this.deep=r; this.render();
 };
 Explorer.prototype.renderCrumbs=function(){
   const cs=this.src.crumbs(this.path);
