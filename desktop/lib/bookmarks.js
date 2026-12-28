@@ -14,7 +14,26 @@ function sql() {
   if (!sqlP) sqlP = require('sql.js')({ locateFile: f => require.resolve('sql.js/dist/' + f) });
   return sqlP;
 }
-function sbKey() { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'safebrowsing-key.json'), 'utf8')).key || ''; } catch (e) { return ''; } }
+// Google 安全瀏覽金鑰：使用者在 Surge 書籤檢查頁貼一次，用 Windows 加密存在這台電腦（不包進安裝檔）
+let keyFile = null, safe = null;
+function initKey(file, safeStorage) { keyFile = file; safe = safeStorage; }
+function sbKey() {
+  try { if (!keyFile || !fs.existsSync(keyFile)) return ''; return safe.decryptString(fs.readFileSync(keyFile)); } catch (e) { return ''; }
+}
+function hasKey() { return !!sbKey(); }
+/** 先用 Google 的測試危險網址驗證金鑰能用，能用才存 */
+async function setKey(key) {
+  key = String(key || '').trim();
+  if (!/^[\w-]{20,60}$/.test(key)) throw new Error('金鑰格式不對，請貼上 Google Cloud 給的 API 金鑰');
+  const urls = ['http://testsafebrowsing.appspot.com/s/malware.html', 'http://testsafebrowsing.appspot.com/s/phishing.html'];
+  const bad = await safeBrowsing(urls, key);
+  if (bad.size < 2) throw new Error('金鑰可以連線，但測試網址沒判為危險，請確認金鑰限定的是 Safe Browsing API');
+  if (!safe || !safe.isEncryptionAvailable()) throw new Error('這台電腦無法加密保存金鑰');
+  fs.mkdirSync(path.dirname(keyFile), { recursive: true });
+  fs.writeFileSync(keyFile, safe.encryptString(key));
+  return true;
+}
+function clearKey() { try { if (keyFile) fs.unlinkSync(keyFile); } catch (e) {} return true; }
 
 // ---------- 找設定檔 ----------
 function chromeRoot() {
@@ -142,15 +161,15 @@ function judge(b, r) {
 }
 const norm = u => { try { const x = new URL(u); x.hash = ''; return (x.protocol + '//' + bareHost(x.hostname) + (x.port ? ':' + x.port : '') + x.pathname.replace(/\/+$/, '') + x.search).toLowerCase(); } catch (e) { return u; } };
 
-async function safeBrowsing(urls) {
-  const key = sbKey(); if (!key) return null;
+async function safeBrowsing(urls, k) {
+  const key = k || sbKey(); if (!key) return null;
   const bad = new Map();
   const TT = { MALWARE: '惡意軟體', SOCIAL_ENGINEERING: '詐騙網站', UNWANTED_SOFTWARE: '有害軟體', POTENTIALLY_HARMFUL_APPLICATION: '有害應用程式' };
   for (let i = 0; i < urls.length; i += 400) {
     const body = JSON.stringify({ client: { clientId: 'surge', clientVersion: '1' }, threatInfo: { threatTypes: Object.keys(TT), platformTypes: ['ANY_PLATFORM'], threatEntryTypes: ['URL'], threatEntries: urls.slice(i, i + 400).map(url => ({ url })) } });
     const txt = await new Promise((ok, no) => {
       const r = https.request('https://safebrowsing.googleapis.com/v4/threatMatches:find?key=' + encodeURIComponent(key), { method: 'POST', timeout: 20000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, res => {
-        const b = []; res.on('data', d => b.push(d)); res.on('end', () => res.statusCode === 200 ? ok(Buffer.concat(b).toString('utf8')) : no(new Error('Google 安全瀏覽查詢失敗（' + res.statusCode + '）')));
+        const b = []; res.on('data', d => b.push(d)); res.on('end', () => res.statusCode === 200 ? ok(Buffer.concat(b).toString('utf8')) : no(new Error(res.statusCode === 400 || res.statusCode === 403 ? 'Google 不接受這組金鑰（' + res.statusCode + '），請確認金鑰正確、Safe Browsing API 已啟用' : 'Google 安全瀏覽查詢失敗（' + res.statusCode + '）')));
       });
       r.on('timeout', () => r.destroy(new Error('Google 安全瀏覽查詢逾時'))); r.on('error', no); r.write(body); r.end();
     });
@@ -284,4 +303,4 @@ async function apply(changes) {
   return n;
 }
 
-module.exports = { profiles, check, stop, apply, setBackupDir, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe };
+module.exports = { profiles, check, stop, apply, setBackupDir, initKey, hasKey, setKey, clearKey, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe };

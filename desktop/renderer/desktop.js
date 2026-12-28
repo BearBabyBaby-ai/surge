@@ -818,6 +818,7 @@ function initBm(){
   pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0">'+
     '<div class="panel glass bm-main"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('search','c',34,18)+'書籤檢查</h2><span class="hint">檢查前會先備份書籤檔；刪除或修改前瀏覽器要先關掉</span></div>'+
     '<div class="an-tools" id="bm-profs"><span class="mut">讀取瀏覽器設定檔…</span></div>'+
+    '<div class="bm-key" id="bm-key"></div>'+
     '<div class="an-prog hidden" id="bm-prog"><span class="bar"><i></i></span><span id="bm-pt"></span><button class="btn k-r" id="bm-stop" style="height:34px">停止</button></div>'+
     '<div class="bm-bar hidden" id="bm-bar"><span class="mut" id="bm-sum"></span><button class="btn out" id="bm-all">全選</button><button class="btn k-r" id="bm-del">刪除勾選的書籤</button><button class="btn out" id="bm-exp">匯出清單</button></div>'+
     '<div class="bm-list" id="bm-list"><div class="ex-empty">選好瀏覽器，按「開始檢查」</div></div></div>'+
@@ -830,6 +831,11 @@ function initBm(){
     box.onclick=e=>{const b=e.target.closest('button');if(!b||bmRunning)return;if(b.id==='bm-go'){if(!sel.size){U.toast('至少選一個瀏覽器');return;}runBm([...sel]);return;}
       const id=b.dataset.id;if(sel.has(id))sel.delete(id);else sel.add(id);draw();};
   }).catch(er=>{$('#bm-profs').innerHTML='<span class="mut">'+U.esc(er.message)+'</span>';});
+  drawBmKey();
+  $('#bm-key').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;
+    if(b.dataset.a==='clear'){if(!await U.confirmBox('移除金鑰？','移除後書籤檢查就不判斷危險網站，要用時再貼一次。','移除',true))return;await api.bm_keyClear();drawBmKey();return;}
+    const k=await U.prompt('貼上 Google 安全瀏覽金鑰','',  '驗證並儲存');if(k==null||!k.trim())return;
+    const done=U.busy('驗證金鑰…');try{await api.bm_keySet(k.trim());done();U.toast('金鑰可以用，已加密存在這台電腦');drawBmKey();}catch(er){done();U.toast(er.message);}};
   $('#bm-stop').onclick=()=>api.bm_stop();
   api.on('bm:progress',p=>{if(!bmRunning)return;$('#bm-pt').textContent='已檢查 '+U.num(p.done)+' / '+U.num(p.total)+' 個網址（共 '+U.num(p.all)+' 個書籤）';const i=$('#bm-prog .bar i');i.style.animation='none';i.style.width=(p.total?Math.round(p.done/p.total*100):100)+'%';});
   $('#bm-all').onclick=()=>{const it=(bmRes&&bmRes.items)||[];if(bmPick.size===it.length)bmPick.clear();else it.forEach(x=>bmPick.add(x.key));drawBm();};
@@ -851,8 +857,11 @@ async function runBm(ids){
   bmRunning=false;$('#bm-prog').classList.add('hidden');
   if(!r){if(!bmRes)$('#bm-list').innerHTML='<div class="ex-empty">已停止</div>';return;}
   r.secs=Math.round((Date.now()-t0)/1000);bmRes=r;drawBm();
-  if(r.sbOff)U.toast(r.sbErr?r.sbErr+'，這次沒有判斷危險網站':'沒有 Google 安全瀏覽金鑰，這次沒有判斷危險網站');
+  if(r.sbOff)U.toast(r.sbErr?r.sbErr+'，這次沒有判斷危險網站':'還沒貼 Google 安全瀏覽金鑰，這次沒有判斷危險網站');
 }
+async function drawBmKey(){let has=false;try{has=await api.bm_keyStatus();}catch(e){}
+  $('#bm-key').innerHTML=has?'<span class="bm-kok">'+U.ic('check','currentColor',16)+'Google 安全瀏覽金鑰：已設定（加密存在這台電腦）</span><button class="btn out" data-a="set">更換</button><button class="btn out" data-a="clear">移除</button>'
+    :'<span class="bm-kno">Google 安全瀏覽金鑰：還沒設定，沒有金鑰就不判斷危險網站</span><button class="btn pri" data-a="set">貼上金鑰</button>';}
 function drawBm(){
   const r=bmRes;if(!r)return;const it=r.items;
   const c=r.counts;$('#bm-cnt').innerHTML='<table class="ct"><thead><tr><th>狀態</th><th>書籤數</th></tr></thead><tbody>'+

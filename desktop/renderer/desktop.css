@@ -193,3 +193,7 @@ table.ct tr[data-k].on th{box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)}
 .bm-why{width:240px;font-size:13px;text-align:center;flex-shrink:0}
 .bm-acts{display:flex;gap:6px;flex-shrink:0}
 .bm-acts .btn{height:32px}
+.bm-key{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.bm-key .btn{height:34px}
+.bm-kok{display:flex;align-items:center;gap:6px;color:var(--g-t)}
+.bm-kno{color:var(--o-t)}

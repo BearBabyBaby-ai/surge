@@ -123,6 +123,10 @@ h('gd:logout', (who) => G.logout(who));
 h('gd:req', (who, method, url, body) => G.req(who, method, url, body));
 h('gd:probe', (who, id, size) => G.probe(who, id, size));
 // ---------- 書籤檢查 ----------
+BM.initKey(path.join(app.getPath('userData'), 'safebrowsing-key.bin'), safeStorage);
+h('bm:keyStatus', () => BM.hasKey());
+h('bm:keySet', (k) => BM.setKey(k));
+h('bm:keyClear', () => BM.clearKey());
 h('bm:profiles', () => BM.profiles().map(p => ({ id: p.id, browser: p.browser, label: p.label })));
 h('bm:check', (ids) => { BM.setBackupDir(path.join(app.getPath('userData'), 'bookmark-backups')); return BM.check(ids, p => { if (win) win.webContents.send('bm:progress', p); }); });
 h('bm:stop', () => BM.stop());

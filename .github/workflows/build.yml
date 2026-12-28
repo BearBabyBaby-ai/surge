@@ -47,16 +47,6 @@ jobs:
         env: { GDRIVE_SECRET: '${{ secrets.GDRIVE_CLIENT_SECRET }}' }
         run: |
           if ($env:GDRIVE_SECRET) { Set-Content -Path lib/gdrive-secret.json -Value ('{"secret":"' + $env:GDRIVE_SECRET + '"}') -Encoding utf8NoBOM } else { Write-Host '沒有設定 GDRIVE_CLIENT_SECRET' }
-      - name: 寫入書籤檢查的 Google 安全瀏覽金鑰（來自 GitHub 加密 secret，不放程式庫）並確認金鑰能用
-        shell: pwsh
-        working-directory: desktop
-        env: { SB_KEY: '${{ secrets.SAFE_BROWSING_KEY }}' }
-        run: |
-          if (-not $env:SB_KEY) { Write-Host 'SAFE_BROWSING_KEY：沒有設定'; exit 0 }
-          Set-Content -Path lib/safebrowsing-key.json -Value ('{"key":"' + $env:SB_KEY + '"}') -Encoding utf8NoBOM
-          $body = '{"client":{"clientId":"surge","clientVersion":"1"},"threatInfo":{"threatTypes":["MALWARE","SOCIAL_ENGINEERING"],"platformTypes":["ANY_PLATFORM"],"threatEntryTypes":["URL"],"threatEntries":[{"url":"http://testsafebrowsing.appspot.com/s/malware.html"},{"url":"http://testsafebrowsing.appspot.com/s/phishing.html"}]}}'
-          try { $r = Invoke-RestMethod -Method Post -Uri ("https://safebrowsing.googleapis.com/v4/threatMatches:find?key=" + $env:SB_KEY) -ContentType 'application/json' -Body $body; $n = @($r.matches).Count; Write-Host ('SAFE_BROWSING_KEY：已設定，測試網址比對結果 ' + $n + ' 筆（2 筆代表金鑰可用）') }
-          catch { Write-Host ('SAFE_BROWSING_KEY：已設定，但測試失敗：' + $_.Exception.Message) }
       - name: 打包安裝檔（未簽章）
         working-directory: desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
