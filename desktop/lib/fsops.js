@@ -153,16 +153,46 @@ async function remove(shell, paths, toTrash) {
   }
   return true;
 }
+/** 複製／搬移：顯示整批進度（傳輸速度與剩餘時間由畫面計算） */
 async function copyMove(paths, dest, move, onProgress) {
+  const jobs = [];
   for (const p of paths) {
     const destAbs = path.resolve(dest), srcAbs = path.resolve(p);
     if (destAbs === srcAbs || destAbs.startsWith(srcAbs + path.sep)) throw new Error('不能放進自己裡面');
     const t = unique(dest, path.basename(p));
     if (move) { try { await fsp.rename(p, t); continue; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
-    await fsp.cp(p, t, { recursive: true, preserveTimestamps: true, errorOnExist: true });
-    if (move) await fsp.rm(p, { recursive: true, force: true });
-    if (onProgress) onProgress();
+    jobs.push([p, t]);
   }
+  if (!jobs.length) return true;
+  // 先算總大小
+  async function sizeOf(p) { let st; try { st = await fsp.lstat(p); } catch (e) { return 0; } if (st.isDirectory()) { let n = 0; for (const c of await fsp.readdir(p)) n += await sizeOf(path.join(p, c)); return n; } return st.isFile() ? st.size : 0; }
+  let total = 0; for (const [p] of jobs) total += await sizeOf(p);
+  let done = 0, lastT = 0, curName = '';
+  const tell = force => { const now = Date.now(); if (onProgress && (force || now - lastT > 200)) { lastT = now; onProgress({ name: curName, got: done, total, overall: true }); } };
+  async function cp(src, dst) {
+    const st = await fsp.lstat(src);
+    if (st.isDirectory()) {
+      await fsp.mkdir(dst, { recursive: true });
+      for (const c of await fsp.readdir(src)) await cp(path.join(src, c), path.join(dst, c));
+      try { await fsp.utimes(dst, st.atime, st.mtime); } catch (e) {}
+    } else if (st.isSymbolicLink()) {
+      try { await fsp.symlink(await fsp.readlink(src), dst); } catch (e) {}
+    } else if (st.isFile()) {
+      curName = path.basename(src);
+      await new Promise((ok, no) => {
+        const rs = fs.createReadStream(src, { highWaterMark: 1024 * 1024 }), ws = fs.createWriteStream(dst, { flags: 'wx' });
+        rs.on('data', d => { done += d.length; tell(); });
+        rs.on('error', no); ws.on('error', no); ws.on('finish', ok); rs.pipe(ws);
+      });
+      try { await fsp.utimes(dst, st.atime, st.mtime); } catch (e) {}
+    }
+  }
+  tell(true);
+  for (const [p, t] of jobs) {
+    await cp(p, t);
+    if (move) await fsp.rm(p, { recursive: true, force: true });
+  }
+  tell(true);
   return true;
 }
 

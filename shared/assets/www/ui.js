@@ -62,5 +62,18 @@ function prompt(title,value,okText,multi){return new Promise(res=>{let done=fals
   const obs=new MutationObserver(()=>{if(!d.node.isConnected){obs.disconnect();if(!done)res(null);}});obs.observe(document.body,{childList:true});});}
 let toastT;function toast(msg){let t=document.querySelector('.toast');if(!t){t=el('<div class="toast"></div>');document.body.appendChild(t);}t.textContent=msg;t.style.opacity='1';clearTimeout(toastT);toastT=setTimeout(()=>{t.style.opacity='0';},2600);}
 let busyN=0,busyEl;function busy(msg){busyN++;if(!busyEl){busyEl=el('<div class="busy"><div><span class="spin"></span><span class="bm"></span></div></div>');document.body.appendChild(busyEl);}busyEl.querySelector('.bm').textContent=msg||'處理中…';return ()=>{busyN--;if(busyN<=0){busyN=0;if(busyEl){busyEl.remove();busyEl=null;}}};}
-window.SUI={setBase:b=>{BASE=b;},P,SOLID,TYPE,ic,bubble,esc,size,dt,num,el,sheet,dialog,confirmBox,prompt,toast,busy,closeTop,layerCount:()=>layers.length};
+/* 傳輸速度與預計剩餘時間：用最近 3 秒的平均速度估算 */
+function xrate(){let pts=[];return {add(done){const t=Date.now();if(pts.length&&done<pts[pts.length-1][1])pts=[];pts.push([t,done]);while(pts.length>2&&t-pts[0][0]>3000)pts.shift();},
+  speed(){if(pts.length<2)return 0;const a=pts[0],b=pts[pts.length-1],d=(b[0]-a[0])/1000;return d>=0.3?Math.max(0,(b[1]-a[1])/d):0;}};}
+function speedTxt(bps){return bps>0?size(Math.round(bps))+'/s':'計算速度中';}
+function etaTxt(sec){if(!isFinite(sec)||sec<0)return '';sec=Math.ceil(sec);if(sec<60)return '剩約 '+sec+' 秒';const m=Math.floor(sec/60),r=sec%60;if(m<60)return '剩約 '+m+' 分'+(r?' '+r+' 秒':'');return '剩約 '+Math.floor(m/60)+' 小時 '+(m%60)+' 分';}
+/** 傳輸追蹤：多個檔案依序傳時累計；overall 表示 got/total 已是整批 */
+function xtrack(total){const r=xrate();let base=0,name=null,curT=0,last=0;
+  return function(d){let done,tot,pct;
+    if(d.overall){done=d.got;tot=d.total;}else{if(d.name!==name){if(name!=null)base+=curT||last;name=d.name;}curT=d.total||0;last=d.got;done=base+d.got;tot=total||0;}
+    r.add(done);const sp=r.speed();
+    if(tot>0)pct=Math.min(100,done/tot*100);else pct=d.total?Math.min(100,d.got/d.total*100):0;
+    const rem=tot>0?tot-done:(d.total?d.total-d.got:-1);
+    return {pct,speed:sp,speedTxt:speedTxt(sp),eta:sp>0&&rem>=0?etaTxt(rem/sp):'',etaThis:!(tot>0)};};}
+window.SUI={setBase:b=>{BASE=b;},xtrack,speedTxt,etaTxt,P,SOLID,TYPE,ic,bubble,esc,size,dt,num,el,sheet,dialog,confirmBox,prompt,toast,busy,closeTop,layerCount:()=>layers.length};
 })();

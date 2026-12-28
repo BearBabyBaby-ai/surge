@@ -173,34 +173,72 @@ final class FileOps {
         return n;
     }
 
-    static void copy(Context c, JSONArray paths, String dest, boolean move) throws JSONException, IOException {
+    /** 傳輸進度回報（got/total 為整批） */
+    interface Prog { void on(String name, long got, long total); }
+
+    static void copy(Context c, JSONArray paths, String dest, boolean move) throws JSONException, IOException { copy(c, paths, dest, move, null); }
+
+    static void copy(Context c, JSONArray paths, String dest, boolean move, Prog prog) throws JSONException, IOException {
         File d = new File(dest);
         if (!d.isDirectory()) throw new IOException("目的地不是資料夾");
         List<String> s = new ArrayList<>();
+        List<File[]> jobs = new ArrayList<>();
         for (int i = 0; i < paths.length(); i++) {
             File f = new File(paths.getString(i));
             if (d.getAbsolutePath().equals(f.getAbsolutePath()) || d.getAbsolutePath().startsWith(f.getAbsolutePath() + "/"))
                 throw new IOException("不能放進自己裡面");
             File t = unique(d, f.getName());
             if (move && f.renameTo(t)) { s.add(f.getAbsolutePath()); s.add(t.getAbsolutePath()); continue; }
-            copyRec(f, t);
-            s.add(t.getAbsolutePath());
-            if (move) { deleteRec(f); s.add(f.getAbsolutePath()); }
+            jobs.add(new File[]{f, t});
         }
+        long total = 0; for (File[] j : jobs) total += sizeRec(j[0]);
+        long[] done = {0, 0}; // 已傳位元組、上次回報時間
+        for (File[] j : jobs) {
+            copyRec(j[0], j[1], prog, done, total);
+            s.add(j[1].getAbsolutePath());
+            if (move) { deleteRec(j[0]); s.add(j[0].getAbsolutePath()); }
+        }
+        if (prog != null && total > 0) prog.on("", total, total);
         scan(c, s.toArray(new String[0]));
     }
 
-    static void copyRec(File f, File t) throws IOException {
+    static long sizeRec(File f) {
+        if (f.isDirectory()) { long n = 0; File[] fs = f.listFiles(); if (fs != null) for (File g : fs) n += sizeRec(g); return n; }
+        return f.length();
+    }
+
+    static void copyRec(File f, File t) throws IOException { copyRec(f, t, null, new long[]{0, 0}, 0); }
+
+    static void copyRec(File f, File t, Prog prog, long[] done, long total) throws IOException {
         if (f.isDirectory()) {
             if (!t.mkdirs() && !t.isDirectory()) throw new IOException("無法建立資料夾");
             File[] fs = f.listFiles();
-            if (fs != null) for (File g : fs) copyRec(g, new File(t, g.getName()));
+            if (fs != null) for (File g : fs) copyRec(g, new File(t, g.getName()), prog, done, total);
         } else {
             try (InputStream in = new FileInputStream(f); OutputStream out = new FileOutputStream(t)) {
-                pipe(in, out);
+                byte[] b = new byte[256 * 1024]; int r;
+                while ((r = in.read(b)) > 0) {
+                    out.write(b, 0, r); done[0] += r;
+                    long now = System.currentTimeMillis();
+                    if (prog != null && now - done[1] > 250) { done[1] = now; prog.on(f.getName(), done[0], total); }
+                }
             }
             t.setLastModified(f.lastModified());
         }
+    }
+
+    /** 邊傳邊回報進度（每 250 毫秒一次） */
+    static long pipe(InputStream in, OutputStream out, String name, long total, Prog prog) throws IOException {
+        byte[] b = new byte[256 * 1024];
+        long n = 0, last = 0;
+        int r;
+        while ((r = in.read(b)) > 0) {
+            out.write(b, 0, r); n += r;
+            long now = System.currentTimeMillis();
+            if (prog != null && now - last > 250) { last = now; prog.on(name, n, total); }
+        }
+        if (prog != null) prog.on(name, n, total);
+        return n;
     }
 
     static long pipe(InputStream in, OutputStream out) throws IOException {

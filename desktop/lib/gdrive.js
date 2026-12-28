@@ -128,7 +128,7 @@ module.exports = {
   },
 
   /** 上傳一個檔案（續傳式），回傳雲端檔案 */
-  async uploadFile(who, local, parentId, name) {
+  async uploadFile(who, local, parentId, name, half) {
     const st = fs.statSync(local); name = name || path.basename(local);
     const meta = JSON.stringify({ name, parents: [parentId] });
     const r = await api(who, 'POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size', meta, { 'X-Upload-Content-Length': String(st.size) });
@@ -140,7 +140,7 @@ module.exports = {
       });
       rq.on('error', no);
       let sent = 0; const rs = fs.createReadStream(local);
-      rs.on('data', d => { sent += d.length; onProgress({ name, got: sent, total: st.size }); });
+      rs.on('data', d => { sent += d.length; onProgress({ name, got: half ? st.size / 2 + sent / 2 : sent, total: st.size }); });
       rs.on('error', no);
       rs.pipe(rq);
     });

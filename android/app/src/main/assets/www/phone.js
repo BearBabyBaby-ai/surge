@@ -18,12 +18,17 @@ const isCancel=e=>e&&e.message==='cancel';
 const GD=window.GD;
 GD.init({status:()=>call('gdStatus'),login:()=>call('gdLogin'),logout:()=>call('gdLogout'),req:(m,u,b)=>call('gdReq',{method:m,url:u,body:b}),openLink:u=>call('gdOpen',{url:u}).catch(er=>U.toast(er.message))});
 // 傳輸進度：顯示在處理中的提示上
-function xferRun(label){const done=U.busy(label+'…');const off=on('xfer',d=>{const b=document.querySelector('.busy .bm');if(b&&d.total)b.textContent=label+'｜'+d.name+' '+Math.round(d.got/d.total*100)+'%';});return ()=>{off();done();};}
+// 傳輸進度：百分比、傳輸速度、預計剩餘時間（total：整批大小，不知道就 0）
+function xferRun(label,total){const done=U.busy(label+'…');const tr=U.xtrack(total||0);let lt=0;
+  const off=on('xfer',d=>{const r=tr(d);const now=Date.now();if(now-lt<250&&r.pct<100)return;lt=now;const b=document.querySelector('.busy .bm');
+    if(b&&(d.total||d.overall))b.textContent=label+(d.name?'｜'+d.name:'')+' '+Math.round(r.pct)+'%\n'+r.speedTxt+(r.eta?'｜'+(r.etaThis?'這個檔案':'')+r.eta:'');});
+  return ()=>{off();done();};}
+const sumSize=sel=>sel.every(e=>!e.dir&&e.size>0)?sel.reduce((a,e)=>a+e.size,0):0;
 /** 上傳到使用者自己的 Google 雲端硬碟（自己選資料夾） */
 async function cloudUpload(sel){
   if(!sel.length||!await GD.ensure())return false;
   const dest=await GD.pickFolder('上傳到 Google 雲端硬碟');if(dest==null)return false;
-  const stop=xferRun('上傳中');let n=0;
+  const stop=xferRun('上傳中',sumSize(sel));let n=0;
   try{for(const e of sel){await call('gdUpload',{path:e.path,parent:GD.idOf(dest)});n++;}stop();U.toast('已上傳 '+n+' 個項目到雲端硬碟');}
   catch(er){stop();U.toast((n?'已上傳 '+n+' 個，':'')+er.message);}
   return n>0;
@@ -71,8 +76,8 @@ function phoneSource(root,rootLabel,extra){
     mkdir:(d,n)=>call('mkdir',{dir:d,name:n}),
     rename:(p,n)=>call('rename',{path:p,name:n}),
     delete:ps=>call('delete',{paths:ps}),
-    copy:(ps,d)=>call('copy',{paths:ps,dest:d}),
-    move:(ps,d)=>call('move',{paths:ps,dest:d}),
+    copy:(ps,d)=>{const stop=xferRun('複製中');return call('copy',{paths:ps,dest:d}).finally(stop);},
+    move:(ps,d)=>{const stop=xferRun('搬移中');return call('move',{paths:ps,dest:d}).finally(stop);},
     open:e=>call('open',{path:e.path}).catch(er=>U.toast(er.message)),
     actions:[]
   };
@@ -311,16 +316,16 @@ async function cloudDownload(sel){
   const docs=sel.filter(e=>e.gdoc),list=sel.filter(e=>!e.dir&&!e.gdoc);
   if(!list.length){U.toast('Google 文件、試算表這類檔案請直接開啟');return;}
   const dest=await X.pickFolder(phoneSource(ROOT),ROOT+'/Download','下載到手機');if(dest==null)return;
-  const stop=xferRun('下載中');let n=0;
+  const stop=xferRun('下載中',sumSize(list));let n=0;
   try{for(const e of list){await call('gdDownload',{id:e.id,name:e.name,dir:dest});n++;}stop();U.toast('已下載 '+n+' 個檔案'+(docs.length?'（Google 文件類 '+docs.length+' 個略過）':''));}
   catch(er){stop();U.toast(er.message);}
 }
 /** 雲端硬碟檔案分布（方塊圖） */
 function cloudMapScreen(){
-  let el, tree=null, idx={}, cur='root', hits=[], res=null, shown=0;
+  let el, tree=null, idx={}, cur='root', hits=[];
   const s={title:'雲端檔案分布',sub:'',
     mount:e=>{el=e;load();},
-    back:()=>{if(res){closeRes();return true;}if(cur!=='root'){go(cur.slice(0,cur.lastIndexOf('/')));return true;}return false;}};
+    back:()=>{if(cur!=='root'){go(cur.slice(0,cur.lastIndexOf('/')));return true;}return false;}};
   async function load(){
     el.innerHTML='<div class="page fixed"><div class="card glass"><div class="ex-empty" style="padding:12px" id="cm-p">讀取雲端硬碟中…</div></div></div>';
     try{tree=await GD.tree(n=>{const p=el.querySelector('#cm-p');if(p)p.textContent='已讀取 '+U.num(n)+' 個項目';});}
@@ -328,16 +333,9 @@ function cloudMapScreen(){
     const ix=n=>{idx[n.path]=n;(n.children||[]).forEach(ix);};ix(tree.root);
     const K=[['image','圖片','g'],['video','影片','o'],['audio','音樂','p'],['doc','文件','c'],['apk','安裝檔','b'],['zip','壓縮檔','l'],['other','其他','k']];
     el.innerHTML='<div class="page fixed" style="gap:8px"><div class="cmcats">'+K.filter(k=>tree.cats[k[0]].count).sort((a,b)=>tree.cats[b[0]].size-tree.cats[a[0]].size).map(k=>'<span class="pill" style="background:var(--'+k[2]+'-l);color:var(--'+k[2]+'-t)">'+k[1]+' '+U.size(tree.cats[k[0]].size)+'</span>').join('')+'</div>'+
-      '<div class="ex-path"><button class="ex-up" id="cm-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="cm-cr"></div><button class="ex-sbtn" id="cm-s" aria-label="搜尋">'+U.ic('search','#5e4a3e',20)+'</button></div>'+
-      '<div class="as-bar hidden" id="cm-as">'+AS.html()+'</div>'+
-      '<div class="cm-res hidden" id="cm-res"><div class="note" id="cm-rh"></div><div class="l srl" id="cm-srl"></div></div>'+
-      '<div class="tm" id="cm-tm"><canvas></canvas></div><span class="note" style="text-align:center" id="cm-note">點資料夾往下看，點檔案看資訊；共 '+U.num(tree.files)+' 個檔案，'+U.size(tree.bytes)+'</span></div>';
-    el.querySelector('#cm-up').onclick=()=>{if(res)closeRes();s.back();};
-    el.querySelector('#cm-s').onclick=()=>el.querySelector('#cm-as').classList.toggle('hidden');
-    AS.bind(el.querySelector('#cm-as'),search);
-    const srl=el.querySelector('#cm-srl');
-    srl.onclick=e=>{const r=e.target.closest('.row[data-i]');if(r)info(res.items[+r.dataset.i]);};
-    srl.addEventListener('scroll',()=>{if(res&&srl.scrollTop+srl.clientHeight>srl.scrollHeight-400)more();});
+      '<div class="ex-path"><button class="ex-up" id="cm-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="cm-cr"></div></div>'+
+      '<div class="tm" id="cm-tm"><canvas></canvas></div><span class="note" style="text-align:center">點資料夾往下看，點檔案看資訊；共 '+U.num(tree.files)+' 個檔案，'+U.size(tree.bytes)+'</span></div>';
+    el.querySelector('#cm-up').onclick=()=>s.back();
     el.querySelector('#cm-cr').onclick=e=>{const a=e.target.closest('a[data-p]');if(a)go(a.dataset.p);};
     const cv=el.querySelector('#cm-tm canvas');
     cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect();const h=TM.hit(hits,e.clientX-r.left,e.clientY-r.top);if(!h)return;const it=h.item;
@@ -345,22 +343,7 @@ function cloudMapScreen(){
     new ResizeObserver(()=>draw()).observe(el.querySelector('#cm-tm'));
     go('root');
   }
-  function go(p){if(res)closeRes();cur=p;const cs=GD.source().crumbs(p);const cr=el.querySelector('#cm-cr');cr.innerHTML=cs.map((c,i)=>(i?'<i>›</i>':'')+'<a data-p="'+U.esc(c.path)+'">'+U.esc(c.label)+'</a>').join('');cr.scrollLeft=cr.scrollWidth;el.querySelector('#cm-up').disabled=p==='root';setSub(s,U.size((idx[p]||{}).size||0));draw();}
-  // 搜尋：目前資料夾（含子資料夾）裡符合檔名、日期的檔案，依修改日期新到舊
-  function search(c){
-    const items=AS.inTree(idx[cur]||tree.root,c);res={c,items};shown=0;
-    el.querySelector('#cm-tm').classList.add('hidden');el.querySelector('#cm-note').classList.add('hidden');el.querySelector('#cm-res').classList.remove('hidden');
-    const cs=GD.source().crumbs(cur);const tot=items.reduce((a,i)=>a+(i.size||0),0);
-    el.querySelector('#cm-rh').textContent='搜尋 '+c.label+'｜範圍：'+cs[cs.length-1].label+'（含子資料夾）｜找到 '+U.num(items.length)+' 個檔案，合計 '+U.size(tot);
-    const srl=el.querySelector('#cm-srl');srl.scrollTop=0;srl.innerHTML=items.length?'':'<div class="ex-empty" style="padding:20px">找不到符合的檔案</div>';more();
-  }
-  function more(){
-    if(!res||shown>=res.items.length)return;const end=Math.min(res.items.length,shown+200);let h='';
-    for(let i=shown;i<end;i++){const it=res.items[i],t=U.TYPE[it.type]||U.TYPE.other;
-      h+='<div class="row it" data-i="'+i+'">'+U.bubble(t[0],t[1],36,19)+'<span class="tx"><span class="nm">'+U.esc(it.name)+'</span><span class="meta">'+U.dt(it.mtime)+'｜'+U.size(it.size)+'</span><span class="meta">'+U.esc(GD.source().crumbs(it.path).map(c=>c.label).slice(0,-1).join(' › '))+'</span></span></div>';}
-    el.querySelector('#cm-srl').insertAdjacentHTML('beforeend',h);shown=end;
-  }
-  function closeRes(){res=null;el.querySelector('#cm-res').classList.add('hidden');el.querySelector('#cm-srl').innerHTML='';el.querySelector('#cm-tm').classList.remove('hidden');el.querySelector('#cm-note').classList.remove('hidden');draw();}
+  function go(p){cur=p;const cs=GD.source().crumbs(p);const cr=el.querySelector('#cm-cr');cr.innerHTML=cs.map((c,i)=>(i?'<i>›</i>':'')+'<a data-p="'+U.esc(c.path)+'">'+U.esc(c.label)+'</a>').join('');cr.scrollLeft=cr.scrollWidth;el.querySelector('#cm-up').disabled=p==='root';setSub(s,U.size((idx[p]||{}).size||0));draw();}
   function draw(){const cv=el&&el.querySelector('#cm-tm canvas');if(!cv||!idx[cur])return;hits=TM.draw(cv,idx[cur],U.size);}
   function info(it){const t=U.TYPE[it.type]||U.TYPE.other;
     const sh=U.sheet('<h3>'+U.bubble(t[0],t[1],30,16)+'<span class="ell">'+U.esc(it.name)+'</span></h3><div class="note">'+U.size(it.size)+'｜'+t[2]+(it.mtime?'｜'+U.dt(it.mtime):'')+'</div><div class="note">'+U.esc(GD.source().crumbs(it.path).map(c=>c.label).join(' › '))+'</div><div class="grid3"><button class="btn k-g" data-a="open">開啟</button><button class="btn k-c" data-a="down">下載到手機</button><button class="btn k-r" data-a="del">刪除</button></div>');
@@ -414,7 +397,7 @@ function pcSource(info){
     open:async e=>{const done=U.busy('開啟中…');try{const lp=await call('pcDownload',{url:c.base+'/api/file?path='+enc(e.path),name:e.name,code:c.code,dir:'cache'});done();await call('open',{path:lp});}catch(er){done();U.toast(er.message);}},
     actions:[{label:'存到手機',pri:true,need:'file',run:async sel=>{
       const dest=await X.pickFolder(phoneSource(ROOT),ROOT+'/Download','存到手機');if(dest==null)return;
-      const done=U.busy('下載中…');let n=0;
+      const done=xferRun('下載中',sumSize(sel));let n=0;
       try{for(const e of sel){await call('pcDownload',{url:c.base+'/api/file?path='+enc(e.path),name:e.name,code:c.code,dir:dest});n++;}done();U.toast('已存 '+n+' 個檔案到手機');}catch(er){done();U.toast(er.message);}}}]});
   return src;
 }

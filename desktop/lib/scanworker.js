@@ -61,27 +61,8 @@ function view(p, depth) {
   return pack(node, p, depth);
 }
 
-// 搜尋：p 資料夾底下（含子資料夾）符合檔名關鍵字與日期的檔案，依修改日期新到舊
-function search(p, c) {
-  const node = find(p); if (!node) return null;
-  const out = [];
-  function ok(name, mt) {
-    const n = name.toLowerCase();
-    for (const w of c.words) if (n.indexOf(w) < 0) return false;
-    if (c.from != null && !(mt >= c.from)) return false;
-    if (c.to != null && !(mt < c.to)) return false;
-    return true;
-  }
-  (function walk(n, full) {
-    for (const f of n.f) if (ok(f[0], f[3])) out.push({ name: f[0], path: path.join(full, f[0]), size: f[1], type: f[2], mtime: f[3], dir: false });
-    for (const d of n.d) walk(d, path.join(full, d.n));
-  })(node, p);
-  return out.sort((a, b) => b.mtime - a.mtime);
-}
-
 parentPort.on('message', m => {
   if (m.type === 'scan') { try { scan(m.dir); } catch (e) { parentPort.postMessage({ type: 'error', message: e.message }); } }
   else if (m.type === 'stop') stop = true;
   else if (m.type === 'view') parentPort.postMessage({ type: 'view', id: m.id, data: view(m.path, m.depth || 3) });
-  else if (m.type === 'search') parentPort.postMessage({ type: 'view', id: m.id, data: search(m.path, m.crit) });
 });

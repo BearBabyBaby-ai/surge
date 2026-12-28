@@ -89,6 +89,13 @@ public class Bridge {
         } catch (Exception e) { return "{}"; }
     }
 
+    /** 傳輸進度送到畫面（xfer 事件） */
+    void xfer(String name, long got, long total, boolean overall) {
+        try { JSONObject o = new JSONObject(); o.put("name", name); o.put("got", got); o.put("total", total); if (overall) o.put("overall", true); emit("xfer", o.toString()); } catch (Exception ignored) { }
+    }
+    final FileOps.Prog overallProg = (n, g, t) -> xfer(n, g, t, true);
+    final FileOps.Prog fileProg = (n, g, t) -> xfer(n, g, t, false);
+
     void emit(String ev, String json) {
         ui.post(() -> web.evaluateJavascript("window.__surgeEvent&&__surgeEvent(" + JSONObject.quote(ev) + "," + json + ")", null));
     }
@@ -133,8 +140,8 @@ public class Bridge {
             case "mkdir": return FileOps.mkdir(act, a.getString("dir"), a.getString("name"));
             case "rename": return FileOps.rename(act, a.getString("path"), a.getString("name"));
             case "delete": return FileOps.delete(act, a.getJSONArray("paths"));
-            case "copy": FileOps.copy(act, a.getJSONArray("paths"), a.getString("dest"), false); return true;
-            case "move": FileOps.copy(act, a.getJSONArray("paths"), a.getString("dest"), true); return true;
+            case "copy": FileOps.copy(act, a.getJSONArray("paths"), a.getString("dest"), false, overallProg); return true;
+            case "move": FileOps.copy(act, a.getJSONArray("paths"), a.getString("dest"), true, overallProg); return true;
             case "open": open(a.getString("path")); return true;
             case "pickResult": pickResult(a.getJSONArray("paths")); return true;
             case "upload": upload(a.getJSONArray("paths")); return true;
@@ -807,7 +814,8 @@ public class Bridge {
         int st = c.getResponseCode();
         if (st == 401) throw new Exception("配對碼不對");
         if (st >= 400) throw new Exception("下載失敗 " + st);
-        try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(f)) { FileOps.pipe(in, o); }
+        long total = c.getContentLengthLong();
+        try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(f)) { FileOps.pipe(in, o, name, total, "cache".equals(dirPath) ? null : fileProg); }
         FileOps.scan(act, f.getAbsolutePath());
         return f.getAbsolutePath();
     }
@@ -818,7 +826,7 @@ public class Bridge {
         c.setDoOutput(true);
         c.setFixedLengthStreamingMode(f.length());
         c.setRequestProperty("Content-Type", "application/octet-stream");
-        try (InputStream in = new FileInputStream(f); OutputStream o = c.getOutputStream()) { FileOps.pipe(in, o); }
+        try (InputStream in = new FileInputStream(f); OutputStream o = c.getOutputStream()) { FileOps.pipe(in, o, f.getName(), f.length(), fileProg); }
         int st = c.getResponseCode();
         if (st == 401) throw new Exception("配對碼不對");
         if (st >= 400) throw new Exception("上傳失敗 " + st);

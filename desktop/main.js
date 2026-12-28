@@ -83,8 +83,9 @@ h('fs:mkdir', (d, n) => F.mkdir(d, n));
 h('fs:rename', (p, n) => F.rename(p, n));
 h('fs:delete', (ps) => F.remove(shell, ps, true));
 h('fs:destroy', (ps) => F.remove(shell, ps, false));
-h('fs:copy', (ps, d) => F.copyMove(ps, d, false));
-h('fs:move', (ps, d) => F.copyMove(ps, d, true));
+const xprog = p => { if (win) win.webContents.send('xfer:progress', p); };
+h('fs:copy', (ps, d) => F.copyMove(ps, d, false, xprog));
+h('fs:move', (ps, d) => F.copyMove(ps, d, true, xprog));
 h('fs:open', async (p) => { const r = await shell.openPath(p); if (r) throw new Error(r); return true; });
 h('fs:reveal', (p) => { shell.showItemInFolder(p); return true; });
 h('fs:root', () => F.root(app));
@@ -112,7 +113,7 @@ h('gd:uploadPhone', async (who, url, code, name, parentId) => {
       res.pipe(w); w.on('finish', ok); w.on('error', no);
     }).on('error', no);
   });
-  try { await G.uploadFile(who, t, parentId, name); } finally { fs.rm(t, { force: true }, () => {}); }
+  try { await G.uploadFile(who, t, parentId, name, true); } finally { fs.rm(t, { force: true }, () => {}); }
   return true;
 });
 h('gd:download', (who, id, dest, name) => G.download(who, id, dest, name, F.unique));
@@ -131,7 +132,6 @@ function newWorker() {
 }
 h('scan:start', (dir) => { newWorker(); worker.postMessage({ type: 'scan', dir }); return true; });
 h('scan:stop', () => { if (worker) { worker.terminate(); worker = null; } return true; });
-h('scan:search', (p, crit) => new Promise(ok => { if (!worker) return ok(null); const id = ++vid; views[id] = ok; worker.postMessage({ type: 'search', id, path: p, crit: { words: crit.words, from: crit.from, to: crit.to } }); }));
 h('scan:view', (p, depth) => new Promise(ok => { if (!worker) return ok(null); const id = ++vid; views[id] = ok; worker.postMessage({ type: 'view', id, path: p, depth }); }));
 
 // ---------- 讓手機讀取這台電腦 ----------

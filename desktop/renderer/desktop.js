@@ -43,7 +43,7 @@ function localSource(){
     thumb:e=>(e.type==='image'||e.type==='video')?'surge://thumb/?path='+enc(e.path)+'&t='+Math.round(e.mtime||0):null,
     can:{mkdir:p=>p!=='',copy:p=>p!=='',move:p=>p!=='',rename:p=>p!=='',delete:p=>p!==''}, canDrop:p=>p!=='',
     mkdir:(d,n)=>api.fs_mkdir(d,n), rename:(p,n)=>api.fs_rename(p,n), delete:ps=>api.fs_delete(ps),
-    copy:(ps,d)=>api.fs_copy(ps,d), move:(ps,d)=>api.fs_move(ps,d),
+    copy:(ps,d)=>xferWrap('複製',ps,()=>api.fs_copy(ps,d)), move:(ps,d)=>xferWrap('搬移',ps,()=>api.fs_move(ps,d)),
     open:e=>api.fs_open(e.path).catch(er=>U.toast(er.message)),
     drop:async(files,dir)=>{await api.fs_copy(files,dir);},
     actions:[{label:'上傳雲端',k:'o',need:'sel',run:sel=>cloudUpload(sel,null)},{label:'移到雲端',k:'c',need:'sel',run:(sel,x)=>cloudUpload(sel,null,true).then(ok=>{if(ok&&x)x.refresh();})}]};
@@ -98,11 +98,20 @@ function cloudSource(){
 
 // ---------- 傳輸進度 ----------
 let xt;
-function xferStart(dir,list){clearTimeout(xt);$('#xfer').classList.remove('hidden');$('#xfer-dir').textContent=dir;$('#xfer-name').textContent=list.length>1?list[0].name+' 等 '+list.length+' 個':list[0].name;setPct(0);}
+let XT=null, xDir='', xLast=0;
+function xferStart(dir,list){clearTimeout(xt);$('#xfer').classList.remove('hidden');$('#xfer-dir').textContent=dir;xDir=dir;$('#xfer-name').textContent=list.length>1?list[0].name+' 等 '+list.length+' 個':list[0].name;setPct(0);
+  XT=U.xtrack(list.every(e=>!e.dir&&e.size>0)?list.reduce((a,e)=>a+e.size,0):0);$('#xfer-rate').textContent='計算速度中';}
 function xferName(n,tot,i){$('#xfer-name').textContent=n+(tot>1?'（'+(i+1)+'/'+tot+'）':'');}
 function setPct(p){$('#xfer-bar').style.width=p+'%';$('#xfer-pct').textContent=Math.round(p)+'%';}
-function xferEnd(){setPct(100);xt=setTimeout(()=>$('#xfer').classList.add('hidden'),2000);}
-api.on('xfer:progress',d=>{if(d.total)setPct(d.got/d.total*100);});
+function xferEnd(){setPct(100);XT=null;$('#xfer-rate').textContent='完成';xt=setTimeout(()=>$('#xfer').classList.add('hidden'),2000);}
+// 傳輸進度：百分比、傳輸速度、預計剩餘時間
+api.on('xfer:progress',d=>{
+  if(!XT){if(d.total)setPct(d.got/d.total*100);return;}
+  const r=XT(d);const now=Date.now();if(now-xLast<250&&r.pct<100)return;xLast=now;
+  setPct(r.pct);const line=r.speedTxt+(r.eta?'｜'+(r.etaThis?'這個檔案':'')+r.eta:'');$('#xfer-rate').textContent=line;
+  if(d.overall&&d.name)$('#xfer-name').textContent=d.name;
+  const b=document.querySelector('.busy .bm');if(b)b.textContent=xDir+'中… '+Math.round(r.pct)+'%｜'+line;});
+async function xferWrap(dir,ps,fn){xferStart(dir,ps.map(p=>({name:String(p).split(/[\\/]/).pop(),dir:true})));try{return await fn();}finally{xferEnd();}}
 
 // ---------- 檔案總管頁 ----------
 let ex=null, exSrcKind='local';
@@ -165,8 +174,6 @@ function initAnalysis(){
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('chart','p',34,18)+'檔案分析</h2><span class="hint">方塊越大代表佔用越多空間；點資料夾往下看，右鍵看更多功能，Ctrl＋點可多選</span></div>'+
     '<div class="an-tools" id="an-tools"></div><div class="an-cloud hidden" id="an-cloud"></div><div class="an-prog hidden" id="an-prog"><span class="bar"><i></i></span><span id="an-pt"></span><button class="btn k-r" id="an-stop" style="height:34px">停止</button></div>'+
     '<div class="ex-path"><button class="ex-up" id="an-up" aria-label="上一層">'+U.ic('up','#5e4a3e',20)+'</button><div class="ex-crumbs" id="an-crumbs"></div><button class="btn out an-multi" id="an-multi" aria-pressed="false">多選</button></div>'+
-    '<div class="as-bar" id="an-search">'+AS.html()+'</div>'+
-    '<div class="an-res hidden" id="an-res"><div class="rhw"><div class="rh" id="an-rh"></div><button class="btn out" id="as-back">'+U.ic('chart','currentColor',16)+'回方塊圖</button></div><div class="srl d wide" id="an-srl"></div></div>'+
     '<div class="tm" id="tm"><canvas></canvas><div class="tip hidden"></div><div class="ex-empty" id="tm-empty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">選一個磁碟、雲端硬碟或資料夾開始分析</div></div></div>'+
     '<div class="an-side"><div class="panel glass"><h2>'+U.bubble('oth','k',30,16)+'各類檔案</h2><div id="an-cats"></div></div><div class="panel glass" style="flex:1;min-height:0;overflow:auto"><h2>'+U.bubble('search','c',30,16)+'選取項目</h2><div class="selinfo" id="an-sel"><span class="mut">點方塊圖上的檔案或資料夾</span></div></div></div></div>';
   api.fs_root().then(root=>{
@@ -197,61 +204,11 @@ function initAnalysis(){
     if(!anPick.has(it.path)){anPick.clear();anPick.set(it.path,it);}
     redraw();renderPick();ctxMenu(e.clientX,e.clientY,[...anPick.values()]);});
   new ResizeObserver(()=>{if(anNode)redraw();}).observe($('#tm'));
-  AS.bind($('#an-search'),doSearch);
-  $('#as-back').onclick=()=>closeRes();
-  const srl=$('#an-srl');
-  srl.addEventListener('scroll',()=>{if(srch&&srl.scrollTop+srl.clientHeight>srl.scrollHeight-400)moreRes();});
-  const rowIt=e=>{const r=e.target.closest('.row[data-i]');return r?srch.items[+r.dataset.i]:null;};
-  srl.addEventListener('click',e=>{const it=rowIt(e);if(!it)return;
-    if(anMulti||e.ctrlKey||e.metaKey){if(!anPick.size&&anSel&&anSel!==anNode&&anSel.path!==it.path)anPick.set(anSel.path,anSel);togglePick(it);return;}
-    anPick.clear();selectItem(it);markRows();});
-  srl.addEventListener('dblclick',e=>{const it=rowIt(e);if(it&&!anMulti)openItem(it);});
-  srl.addEventListener('contextmenu',e=>{const it=rowIt(e);if(!it)return;e.preventDefault();
-    if(!anPick.has(it.path)){anPick.clear();anPick.set(it.path,it);}
-    markRows();renderPick();ctxMenu(e.clientX,e.clientY,[...anPick.values()]);});
-}
-// ---------- 檔案分析的搜尋（檔名、特定日期、日期區間）----------
-let srch=null, srchShown=0;
-async function doSearch(c){
-  if(scanning){U.toast('分析完成後才能搜尋');return;}
-  if(!anNode){U.toast('先選一個磁碟、雲端硬碟或資料夾分析，再搜尋');return;}
-  const scope=anPath||anRoot;
-  const items=anMode==='cloud'?(cloudIdx[scope]?AS.inTree(cloudIdx[scope],c):null):await api.scan_search(scope,c);
-  if(!items){U.toast('先選一個磁碟、雲端硬碟或資料夾分析，再搜尋');return;}
-  srch={c,items,scope};anPick.clear();anSel=null;
-  $('#tm').classList.add('hidden');$('#an-res').classList.remove('hidden');
-  const name=(anRenderCrumbs().pop()||{}).label||'';
-  const tot=items.reduce((a,i)=>a+(i.size||0),0);
-  $('#an-rh').innerHTML='搜尋 '+U.esc(c.label)+'｜範圍：'+U.esc(name)+'（含子資料夾）｜找到 '+U.num(items.length)+' 個檔案，合計 '+U.size(tot);
-  const srl=$('#an-srl');srl.scrollTop=0;srchShown=0;
-  srl.innerHTML=items.length?'<div class="hd"><span>名稱</span><span class="c2">修改日期</span><span class="c4">類型</span><span class="c3">大小</span></div>':'<div class="ex-empty" style="padding:24px">找不到符合的檔案</div>';
-  moreRes();
-  $('#an-sel').innerHTML='<span class="mut">點搜尋結果看資訊，右鍵看更多功能，Ctrl＋點可多選</span>';
-}
-function resLoc(it){
-  if(anMode==='cloud')return GD.source().crumbs(it.path).map(c=>c.label).slice(0,-1).join(' › ');
-  const dir=it.path.slice(0,it.path.length-it.name.length).replace(/[\\/]+$/,'');return dir;
-}
-function moreRes(){
-  if(!srch||srchShown>=srch.items.length)return;
-  const end=Math.min(srch.items.length,srchShown+300);let h='';
-  for(let i=srchShown;i<end;i++){const it=srch.items[i],t=U.TYPE[it.type]||U.TYPE.other;
-    h+='<div class="row it" data-i="'+i+'"><span class="nmc">'+U.bubble(t[0],t[1],24,12)+'<span class="tx"><span class="nm" title="'+U.esc(it.name)+'">'+U.esc(it.name)+'</span><span class="loc">'+U.esc(resLoc(it))+'</span></span></span><span class="c2">'+U.dt(it.mtime)+'</span><span class="c4">'+t[2]+'</span><span class="c3">'+U.size(it.size)+'</span></div>';}
-  $('#an-srl').insertAdjacentHTML('beforeend',h);srchShown=end;markRows();
-}
-function markRows(){
-  if(!srch)return;
-  document.querySelectorAll('#an-srl .row[data-i]').forEach(r=>{const it=srch.items[+r.dataset.i];r.classList.toggle('sel',anPick.size?anPick.has(it.path):!!(anSel&&anSel.path===it.path));});
-}
-function closeRes(){
-  if(!srch&&$('#an-res').classList.contains('hidden'))return;
-  srch=null;$('#an-res').classList.add('hidden');$('#tm').classList.remove('hidden');$('#an-srl').innerHTML='';
-  anPick.clear();if(anNode){redraw();selectItem(anNode);}
 }
 function anParent(p){if(anMode==='cloud')return p===anRoot?anRoot:p.slice(0,p.lastIndexOf('/'));const q=X.parentOf(p,anRoot,SEP);return q&&q.length>=anRoot.length?q:anRoot;}
 function setAnMulti(on){anMulti=on;const b=$('#an-multi');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'取消多選':'多選';if(!on){anPick.clear();if(anSel)selectItem(anSel);else $('#an-sel').innerHTML='<span class="mut">點方塊圖上的檔案或資料夾</span>';}else renderPick();redraw();}
 function togglePick(it){if(it.path===anRoot)return;if(anPick.has(it.path))anPick.delete(it.path);else anPick.set(it.path,it);redraw();renderPick();}
-function resetAn(){anNode=null;hits=[];anSel=null;anPick.clear();if(srch){srch=null;$('#an-res').classList.add('hidden');$('#tm').classList.remove('hidden');$('#an-srl').innerHTML='';}
+function resetAn(){anNode=null;hits=[];anSel=null;anPick.clear();
   $('#tm-empty').classList.remove('hidden');const c=$('#tm canvas');c.getContext('2d').clearRect(0,0,c.width,c.height);
   $('#an-cats').innerHTML='';$('#an-sel').innerHTML='<span class="mut">點方塊圖上的檔案或資料夾</span>';}
 function startScan(p){
@@ -306,16 +263,15 @@ function renderCats(m){
     K.filter(k=>m.cats[k[0]].count).sort((a,b)=>m.cats[b[0]].size-m.cats[a[0]].size).map(k=>'<tr><th style="background:var(--'+k[2]+'-t);color:#fff">'+k[1]+'</th><td style="background:var(--'+k[2]+'-l)">'+U.size(m.cats[k[0]].size)+'</td><td style="background:var(--'+k[2]+'-l)">'+U.num(m.cats[k[0]].count)+'</td></tr>').join('')+
     '<tr><th style="background:var(--y-t);color:#fff">全部</th><td style="background:var(--y-l)">'+U.size(m.bytes)+'</td><td style="background:var(--y-l)">'+U.num(m.files)+'</td></tr></tbody></table>';
 }
-async function openNode(p){if(srch){srch=null;$('#an-res').classList.add('hidden');$('#tm').classList.remove('hidden');$('#an-srl').innerHTML='';}anPath=p;anNode=anMode==='cloud'?cloudIdx[p]||null:await api.scan_view(p,3);renderAnCrumbs();if(!anNode){$('#tm-empty').classList.remove('hidden');$('#tm-empty').textContent='找不到資料';return;}
+async function openNode(p){anPath=p;anNode=anMode==='cloud'?cloudIdx[p]||null:await api.scan_view(p,3);renderAnCrumbs();if(!anNode){$('#tm-empty').classList.remove('hidden');$('#tm-empty').textContent='找不到資料';return;}
   $('#tm-empty').classList.toggle('hidden',!!(anNode.children&&anNode.children.length));$('#tm-empty').textContent='這個資料夾是空的';redraw();if(!anMulti)selectItem(anNode);}
-function redraw(){if(srch)markRows();const cv=$('#tm canvas');hits=TM.draw(cv,anNode,U.size);
+function redraw(){const cv=$('#tm canvas');hits=TM.draw(cv,anNode,U.size);
   // 選取的方塊加外框
   const ctx=cv.getContext('2d'),dpr=window.devicePixelRatio||1;ctx.setTransform(dpr,0,0,dpr,0,0);
   const mark=new Set(anPick.size?anPick.keys():(anSel&&anSel!==anNode?[anSel.path]:[]));
   hits.forEach(h=>{if(!mark.has(h.item.path))return;ctx.lineWidth=3;ctx.strokeStyle='#2fae97';ctx.beginPath();ctx.roundRect(h.x+1.5,h.y+1.5,h.w-3,h.h-3,9);ctx.stroke();
     if(anPick.size&&h.w>22&&h.h>22){ctx.fillStyle='#2fae97';ctx.beginPath();ctx.arc(h.x+h.w-12,h.y+12,8,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(h.x+h.w-16,h.y+12);ctx.lineTo(h.x+h.w-13,h.y+15);ctx.lineTo(h.x+h.w-8,h.y+9);ctx.stroke();}});
 }
-function anRenderCrumbs(){return anMode==='cloud'?GD.source().crumbs(anPath||'root').filter(c=>c.path.length>=(anRoot||'root').length):X.crumbsOf(anPath||'',anRoot||'',anRoot?(anRoot.split(/[\\/]/).filter(Boolean).pop()||anRoot):'—',SEP);}
 function renderAnCrumbs(){
   const cr=$('#an-crumbs');
   const cs=anMode==='cloud'?GD.source().crumbs(anPath||'root').filter(c=>c.path.length>=(anRoot||'root').length):X.crumbsOf(anPath||'',anRoot||'',anRoot?(anRoot.split(/[\\/]/).filter(Boolean).pop()||anRoot):'—',SEP);
