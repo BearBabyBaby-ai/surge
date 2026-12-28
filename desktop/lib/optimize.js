@@ -297,4 +297,4 @@ async function p2pSet(off) {
   return true;
 }
 
-module.exports = { info, cleanScan, cleanRun, startupList, startupSet, powerSet, visualGet, visualSet, diskOptimize, netInfo, dnsTest, dnsSet, dnsFlush, tcpTune, p2pSet };
+module.exports = { ps, psJson, psAdmin, dirSize, info, cleanScan, cleanRun, startupList, startupSet, powerSet, visualGet, visualSet, diskOptimize, netInfo, dnsTest, dnsSet, dnsFlush, tcpTune, p2pSet };

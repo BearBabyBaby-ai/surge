@@ -1,15 +1,15 @@
 {
  "desktop": {
-  "native": 7,
-  "version": "1.0.30",
+  "native": 8,
+  "version": "1.0.31",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
-   "renderer/desktop.css": "bc45cb412491616c233dc3f8d5634f6830d9ddb9aae15303ca4dccd128185f97",
-   "renderer/desktop.js": "294bc04528b1bfa984b087b00358b14667a915026cadb76dcfad49578bb4aa2d",
-   "renderer/index.html": "bf8c45f290da77fdd1678f6550d174ef616db06f0f0f1b928d95f9af96f85cc0",
+   "renderer/desktop.css": "635c83e2be78f671e3429d4e046a1df6eb17bc0c401337348ac866b2cc646816",
+   "renderer/desktop.js": "f87802ba7c419b8b4f30962d6c2eae6858fff6244bfc1741c645f2a968fecee6",
+   "renderer/index.html": "aa11c06ede3faa5af6596bd284a321d4355b6e57d6997c0bfc9fbb7e0ddf4fad",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",

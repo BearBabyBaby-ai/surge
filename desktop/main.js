@@ -11,6 +11,7 @@ const O = require('./lib/optimize');
 const G = require('./lib/gdrive');
 const U = require('./lib/updater');
 const BM = require('./lib/bookmarks');
+const AP = require('./lib/apps');
 // 底層編號：main.js、lib、preload 有改就要加一（舊安裝檔就不會套用新畫面檔，要重下安裝檔）
 const NATIVE = (() => { try { return require('./package.json').surgeNative || 1; } catch (e) { return 1; } })();
 
@@ -124,6 +125,14 @@ h('gd:req', (who, method, url, body) => G.req(who, method, url, body));
 h('gd:probe', (who, id, size) => G.probe(who, id, size));
 // ---------- 書籤檢查 ----------
 BM.initKey(path.join(app.getPath('userData'), 'safebrowsing-key.bin'), safeStorage);
+// 應用程式移除
+AP.init({ trash: p => shell.trashItem(p), backupDir: path.join(app.getPath('userData'), 'app-removal-backups'), selfDir: app.isPackaged ? path.dirname(process.execPath) : '' });
+h('app:list', () => AP.list());
+h('app:uninstall', (id) => AP.uninstall(id));
+h('app:exists', (id) => AP.exists(id));
+h('app:scan', (id) => AP.scan(id));
+h('app:clean', (items) => AP.clean(items));
+h('app:icon', async (p) => { if (typeof p !== 'string' || !/\.(exe|ico|dll)$/i.test(p) || !fs.existsSync(p)) return ''; try { return (await app.getFileIcon(p, { size: 'normal' })).toDataURL(); } catch (e) { return ''; } });
 h('bm:keyStatus', () => BM.hasKey());
 h('bm:keySet', (k) => BM.setKey(k));
 h('bm:keyClear', () => BM.clearKey());

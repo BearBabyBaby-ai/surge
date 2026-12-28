@@ -27,7 +27,7 @@ const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:n
 
 // ---------- 分頁 ----------
 function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pg').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
-  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm();}
+  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps();}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
 
 // ---------- 來源 ----------
@@ -889,5 +889,125 @@ async function bmApply(changes,title,msg,noDanger){
     if(noDanger)changes.forEach(()=>{bmRes.counts['異常']--;bmRes.counts['正常']++;});
     keys.forEach(k=>bmPick.delete(k));drawBm();}
   catch(er){done();U.toast(er.message);}
+}
+// ---------- 應用程式移除：列出已安裝程式 → 執行它自己的解除安裝 → 自動找殘留 → 清除 ----------
+let apInit=false,APPS=[],apQ='',apSort='name',apType='all',apFlow=null,apLog=[];const APIC={};
+const AP_K={dir:'o',lnk:'y',reg:'p',uninst:'r',task:'c'},AP_T={dir:'資料夾',lnk:'捷徑',reg:'登錄',uninst:'解除安裝項目',task:'排程工作'};
+const apSleep=ms=>new Promise(r=>setTimeout(r,ms));
+function initApps(){
+  apInit=true;const pg=$('#pg-app');
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0">'+
+    '<div class="panel glass bm-main"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('trash','r',34,18)+'應用程式移除</h2><span class="hint">先執行程式自己的解除安裝，完成後自動找殘留；檔案丟資源回收筒，登錄先備份</span></div>'+
+    '<div class="ap-tools"><label class="ex-search ap-q">'+U.ic('search','#8a7560',18)+'<input id="ap-q" type="text" placeholder="搜尋程式名稱或發行者"></label>'+
+      '<span class="ap-seg" id="ap-type"><button class="btn out on" data-v="all">全部</button><button class="btn out" data-v="win">一般程式</button><button class="btn out" data-v="store">市集 App</button></span>'+
+      '<span class="ap-seg" id="ap-sort"><button class="btn out on" data-v="name">名稱</button><button class="btn out" data-v="size">大小</button><button class="btn out" data-v="date">安裝日期</button></span>'+
+      '<button class="btn out" id="ap-re">重新整理</button></div>'+
+    '<div class="ap-flow hidden" id="ap-flow"></div>'+
+    '<div class="mut ap-sum" id="ap-sum"></div>'+
+    '<div class="bm-list" id="ap-list"><div class="ex-empty">讀取已安裝的程式…</div></div></div>'+
+    '<div class="an-side"><div class="panel glass"><h2>'+U.bubble('pc','c',30,16)+'這台電腦</h2><div id="ap-cnt"><span class="mut">讀取中…</span></div></div>'+
+    '<div class="panel glass"><h2>'+U.bubble('check','g',30,16)+'這次移除</h2><div id="ap-log" class="selinfo" style="font-size:13px"><span class="mut">還沒移除程式</span></div></div>'+
+    '<div class="panel glass"><h2>'+U.bubble('search','k',30,16)+'做法</h2><div class="selinfo" style="font-size:13px">1. 執行程式自己的解除安裝程式<br>2. 找殘留：安裝資料夾、AppData、ProgramData、開始功能表與桌面捷徑、登錄、排程工作<br>3. 清除：檔案和資料夾丟資源回收筒，登錄先備份；Program Files 等位置會跳 Windows 權限確認</div></div></div></div>';
+  $('#ap-q').oninput=e=>{apQ=e.target.value.trim().toLowerCase();drawApps();};
+  const seg=(id,set)=>{$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));set(b.dataset.v);drawApps();};};
+  seg('#ap-type',v=>apType=v);seg('#ap-sort',v=>apSort=v);
+  $('#ap-re').onclick=()=>{if(!apFlow)apLoad();};
+  $('#ap-list').onclick=e=>{const b=e.target.closest('[data-a="rm"]');if(!b||apFlow)return;const a=APPS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(a)apRemove(a);};
+  $('#ap-flow').onclick=apFlowClick;
+  apLoad();
+}
+async function apLoad(){
+  $('#ap-list').innerHTML='<div class="ex-empty">讀取已安裝的程式…</div>';
+  try{APPS=await api.app_list();}catch(er){$('#ap-list').innerHTML='<div class="ex-empty">'+U.esc(er.message)+'</div>';return;}
+  const w=APPS.filter(a=>a.type==='win').length,st=APPS.length-w;
+  $('#ap-cnt').innerHTML='<table class="ct"><tbody>'+[['一般程式',w,'c'],['市集 App',st,'p'],['全部',APPS.length,'k']].map(r=>'<tr><th style="background:var(--'+r[2]+'-t);color:#fff">'+r[0]+'</th><td style="background:var(--'+r[2]+'-l)">'+U.num(r[1])+'</td></tr>').join('')+'</tbody></table>';
+  drawApps();
+}
+function apShown(){let l=APPS.filter(a=>(apType==='all'||a.type===apType)&&(!apQ||(a.name+' '+a.pub).toLowerCase().includes(apQ)));
+  if(apSort==='size')l=l.slice().sort((a,b)=>(b.size||0)-(a.size||0));else if(apSort==='date')l=l.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));return l;}
+function drawApps(){
+  const l=apShown();$('#ap-sum').textContent='共 '+U.num(l.length)+' 個'+(apQ||apType!=='all'?'（全部 '+U.num(APPS.length)+' 個）':'');
+  $('#ap-list').innerHTML=l.length?l.map(a=>{const k=a.type==='store'?'p':'c';return '<div class="ap-row" data-id="'+U.esc(a.id)+'">'+
+    '<span class="ap-ic" data-ic="'+U.esc(a.icon||'')+'">'+(APIC[a.icon]?'<img src="'+APIC[a.icon]+'" alt="">':U.ic(a.type==='store'?'app':'pc','var(--'+k+'-t)',22))+'</span>'+
+    '<span class="bm-tx"><span class="ell">'+U.esc(a.name)+'</span><span class="ell mut">'+U.esc([a.pub,a.ver?'版本 '+a.ver:''].filter(Boolean).join('｜')||'　')+'</span></span>'+
+    '<span class="ap-sz">'+(a.size?U.size(a.size):'')+'</span><span class="ap-dt">'+U.esc(a.date||'')+'</span>'+
+    '<span class="pill" style="background:var(--'+k+'-t);color:#fff">'+(a.type==='store'?'市集 App':'一般程式')+'</span>'+
+    '<button class="btn k-r" data-a="rm"'+(apFlow?' disabled':'')+'>移除</button></div>';}).join(''):'<div class="ex-empty">'+(APPS.length?'沒有符合的程式':'找不到已安裝的程式')+'</div>';
+  apIcons();
+}
+let apIcBusy=false;
+async function apIcons(){if(apIcBusy)return;apIcBusy=true;
+  try{for(;;){const need=[...new Set([...document.querySelectorAll('#ap-list .ap-ic[data-ic]')].map(e=>e.dataset.ic).filter(p=>p&&!(p in APIC)))].slice(0,6);if(!need.length)break;
+    await Promise.all(need.map(p=>api.app_icon(p).then(u=>{APIC[p]=u||'';}).catch(()=>{APIC[p]='';})));
+    document.querySelectorAll('#ap-list .ap-ic[data-ic]').forEach(e=>{const u=APIC[e.dataset.ic];if(u&&!e.querySelector('img'))e.innerHTML='<img src="'+u+'" alt="">';});}}
+  finally{apIcBusy=false;}}
+function apLock(){document.querySelectorAll('#ap-list [data-a="rm"]').forEach(b=>b.disabled=!!apFlow);$('#ap-re').disabled=!!apFlow;}
+async function apRemove(a){
+  const ok=await U.confirmBox('移除「'+a.name+'」？',a.type==='store'?'會直接移除這個市集 App，完成後自動找殘留。':'會先開啟它自己的解除安裝程式，照它的畫面操作完成後，Surge 會自動找殘留。','移除',true);
+  if(!ok)return;
+  const f=apFlow={a,st:'run',note:''};apLock();drawFlow();
+  let fin=false,res=null,err=null;
+  api.app_uninstall(a.id).then(r=>{res=r;fin=true;}).catch(e=>{err=e;fin=true;});
+  while(apFlow===f&&f.st==='run'){
+    await apSleep(2000);
+    if(apFlow!==f||f.st!=='run')return;
+    if(!fin)continue;
+    if(err){f.st='err';f.msg=err.message;drawFlow();return;}
+    if(res.cancelled){U.toast('已取消解除安裝');apClose(false);return;}
+    if(res.missing){f.note='找不到它的解除安裝程式，直接找殘留';break;}
+    let ex=true;try{ex=await api.app_exists(a.id);}catch(e){}
+    if(apFlow!==f||f.st!=='run')return;
+    if(!ex)break;
+    if(!f.wait){f.wait=true;drawFlow();}
+  }
+  if(apFlow===f&&f.st==='run')apScan(f);
+}
+async function apScan(f){
+  f.st='scan';drawFlow();
+  try{const r=await api.app_scan(f.a.id);if(apFlow!==f)return;f.items=r.items;f.pick=new Set(r.items.map((x,i)=>i));f.st='left';if(!r.items.length)apLogAdd(f.a.name,0,0);}
+  catch(er){if(apFlow!==f)return;f.st='err';f.msg=er.message;f.scanned=true;}
+  drawFlow();
+}
+function apClose(reload){apFlow=null;$('#ap-flow').classList.add('hidden');$('#ap-flow').innerHTML='';apLock();if(reload)apLoad();}
+function apSteps(n){return '<div class="ap-steps">'+['執行解除安裝程式','找殘留','清除殘留'].map((t,i)=>'<span class="ap-st'+(i<n?' ok':i===n?' cur':'')+'"><b>'+(i<n?U.ic('check','#fff',14,3):i+1)+'</b>'+t+'</span>').join('<i></i>')+'</div>';}
+function drawFlow(){
+  const f=apFlow,box=$('#ap-flow');if(!f){box.classList.add('hidden');return;}box.classList.remove('hidden');
+  const head='<div class="ap-fh"><span class="ell">移除「'+U.esc(f.a.name)+'」</span></div>';
+  if(f.st==='run'){box.innerHTML=head+apSteps(0)+'<div class="an-prog"><span class="bar"><i></i></span><span>'+(f.a.type==='store'?'移除中…':f.wait?'解除安裝視窗操作完成後，會自動找殘留':'已開啟它的解除安裝程式，照它的畫面操作')+'</span></div>'+
+    '<div class="ap-fb">'+(f.a.type==='store'?'':'<button class="btn out" data-f="done">已經解除安裝完了</button>')+'<button class="btn out" data-f="close">取消</button></div>';return;}
+  if(f.st==='scan'){box.innerHTML=head+apSteps(1)+'<div class="an-prog"><span class="bar"><i></i></span><span>找殘留中…</span></div>';return;}
+  if(f.st==='err'){box.innerHTML=head+'<div class="ap-err">'+U.esc(f.msg||'')+'</div><div class="ap-fb">'+(f.scanned?'':'<button class="btn out" data-f="scan">仍要找殘留</button>')+'<button class="btn out" data-f="close">關閉</button></div>';return;}
+  if(f.st==='left'){const it=f.items||[];
+    if(!it.length){box.innerHTML=head+apSteps(3)+'<div class="ap-ok">'+(f.note?U.esc(f.note)+'；':'')+'沒有找到殘留，已經乾淨了</div><div class="ap-fb"><button class="btn pri" data-f="fin">完成</button></div>';return;}
+    const n=f.pick.size;
+    box.innerHTML=head+apSteps(2)+(f.note?'<div class="mut" style="font-size:13px">'+U.esc(f.note)+'</div>':'')+
+      '<div class="bm-bar"><span class="mut">找到 '+U.num(it.length)+' 項殘留'+(n?'｜已勾選 '+U.num(n)+' 項':'')+'</span><button class="btn out" data-f="all">'+(n===it.length?'全不選':'全選')+'</button><button class="btn k-r" data-f="clean">清除勾選的殘留</button><button class="btn out" data-f="skip">不清除</button></div>'+
+      '<div class="ap-left">'+it.map((x,i)=>{const k=AP_K[x.kind],on=f.pick.has(i);return '<div class="bm-row'+(on?' sel':'')+'" data-i="'+i+'" style="background:var(--'+k+'-l)">'+
+        '<span class="bm-ck" style="border-color:var(--'+k+'-t)'+(on?';background:var(--'+k+'-t)':'')+'">'+(on?U.ic('check','#fff',14,3):'')+'</span>'+
+        '<span class="pill" style="background:var(--'+k+'-t);color:#fff">'+(x.kind==='dir'&&x.menu?'開始功能表':AP_T[x.kind])+'</span>'+
+        '<span class="bm-tx"><span class="ell">'+U.esc(x.kind==='task'?x.name:x.path.split('\\').pop())+'</span><span class="ell mut">'+U.esc(x.kind==='lnk'?'指向 '+(x.target||''):x.kind==='uninst'?'解除安裝後還留在程式清單裡':x.path)+'</span></span>'+
+        '<span class="bm-why" style="color:var(--'+k+'-t)">'+(x.kind==='dir'&&!x.menu?U.size(x.size||0)+(x.count?'｜'+U.num(x.count)+' 個檔案':''):'')+(x.admin?'<br>需要系統管理員':'')+'</span></div>';}).join('')+'</div>';
+    return;}
+  if(f.st==='clean'){box.innerHTML=head+apSteps(2)+'<div class="an-prog"><span class="bar"><i></i></span><span>清除中…（需要系統管理員的項目會跳 Windows 權限確認）</span></div>';return;}
+  if(f.st==='done'){const r=f.res||{done:0,failed:[]};
+    box.innerHTML=head+apSteps(3)+'<div class="ap-ok">已清除 '+U.num(r.done)+' 項殘留（檔案在資源回收筒'+(r.backup?'，登錄已備份':'')+'）</div>'+
+      (r.failed&&r.failed.length?'<div class="ap-err">'+U.num(r.failed.length)+' 項沒清掉：<br>'+r.failed.map(x=>U.esc(x.path)+'：'+U.esc(x.why||'')).join('<br>')+'</div>':'')+
+      '<div class="ap-fb"><button class="btn pri" data-f="fin">完成</button></div>';}
+}
+function apLogAdd(name,n,fail){apLog.push({name,n,fail});$('#ap-log').innerHTML=apLog.map(x=>U.esc(x.name)+'：'+(x.n<0?'沒有清除殘留':x.n?'清除 '+U.num(x.n)+' 項殘留'+(x.fail?'，'+U.num(x.fail)+' 項沒清掉':''):'沒有殘留')).join('<br>');}
+async function apFlowClick(e){
+  const f=apFlow;if(!f)return;const b=e.target.closest('[data-f]');const row=e.target.closest('[data-i]');
+  if(!b&&row&&f.st==='left'){const i=+row.dataset.i;if(f.pick.has(i))f.pick.delete(i);else f.pick.add(i);drawFlow();return;}
+  if(!b)return;const a=b.dataset.f;
+  if(a==='close'){apClose(true);return;}
+  if(a==='done'||a==='scan'){apScan(f);return;}
+  if(a==='all'){if(f.pick.size===f.items.length)f.pick.clear();else f.items.forEach((x,i)=>f.pick.add(i));drawFlow();return;}
+  if(a==='skip'){apLogAdd(f.a.name,-1,0);apClose(true);return;}
+  if(a==='fin'){apClose(true);return;}
+  if(a==='clean'){const sel=f.items.filter((x,i)=>f.pick.has(i));if(!sel.length){U.toast('先勾選要清除的殘留');return;}
+    if(!await U.confirmBox('清除 '+sel.length+' 項殘留？','檔案和資料夾會丟到資源回收筒，登錄會先備份。'+(sel.some(x=>x.admin)?'有需要系統管理員的項目，會跳 Windows 權限確認。':''),'清除',true))return;
+    if(apFlow!==f)return;f.st='clean';drawFlow();
+    let r;try{r=await api.app_clean(sel);}catch(er){r={done:0,failed:sel.map(x=>({path:x.path,why:er.message}))};}
+    if(apFlow!==f)return;f.res=r;f.st='done';apLogAdd(f.a.name,r.done,(r.failed||[]).length);drawFlow();}
 }
 })();
