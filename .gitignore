@@ -11,3 +11,5 @@ desktop/www-shared/
 *.pfx
 desktop/lib/gdrive-secret.json
 desktop/lib/safebrowsing-key.json
+server/.wrangler/
+server/node_modules/
