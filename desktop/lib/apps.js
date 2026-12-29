@@ -338,10 +338,13 @@ function parseUpgrade(txt) {
     const l = raw.trim();
     if (!l || /^\d+\s/.test(l) && !/\s{2,}/.test(l)) continue;
     const t = l.split(/\s+/);
-    if (t.length < 5) continue;
-    const src = t[t.length - 1], avail = t[t.length - 2], ver = t[t.length - 3], id = t[t.length - 4];
-    if (!/^(winget|msstore)$/i.test(src) || !/[.\w]/.test(id) || !/\d/.test(avail)) continue;
-    const name = t.slice(0, t.length - 4).join(' ').replace(/…$/, '').trim();
+    // 指定 --source 時沒有「來源」欄，最後三欄是識別碼、版本、可用
+    const hasSrc = /^(winget|msstore)$/i.test(t[t.length - 1]);
+    const k = hasSrc ? 4 : 3;
+    if (t.length < k + 1) continue;
+    const src = hasSrc ? t[t.length - 1] : 'winget', avail = t[t.length - k + 2], ver = t[t.length - k + 1], id = t[t.length - k];
+    if (!/^[\w.+\-]{2,}$/.test(id) || !/\d/.test(avail) || !/\d/.test(ver)) continue;
+    const name = t.slice(0, t.length - k).join(' ').replace(/…$/, '').trim();
     if (!name || ver === '<' || ver === '>') continue;
     out.push({ name, id, ver, avail, src: src.toLowerCase() });
   }
