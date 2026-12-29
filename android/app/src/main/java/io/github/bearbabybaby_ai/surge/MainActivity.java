@@ -54,6 +54,10 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try { Thread.sleep(4000); String v = Updater.check(getApplicationContext()); if (v != null) bridge.emit("updateReady", new org.json.JSONObject().put("version", v).toString()); } catch (Exception ignored) {}
         }).start();
+        // 新版 APK：底層有改時背景下載、核對好才通知畫面
+        new Thread(() -> {
+            try { Thread.sleep(7000); String v = Updater.checkApk(getApplicationContext()); if (v != null) bridge.emit("apkReady", new org.json.JSONObject().put("version", v).toString()); } catch (Exception ignored) {}
+        }).start();
     }
 
     @Override
@@ -64,9 +68,27 @@ public class MainActivity extends Activity {
         bridge.emit("launch", bridge.launchInfo());
     }
 
+    boolean apkPending = false;
+
+    /** 跳出 Android 的安裝畫面；還沒允許 Surge 安裝應用程式時先開設定頁，回來後自動接著安裝 */
+    String installApk() {
+        java.io.File f = Updater.apkFile;
+        if (f == null || !f.isFile()) return "none";
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            apkPending = true;
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return "perm";
+        }
+        apkPending = false;
+        Uri u = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+        startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+        return "ok";
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (apkPending && android.os.Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) installApk();
         if (bridge != null) bridge.emit("resume", "{}");
         new Thread(this::removeOldInstallers).start();
     }

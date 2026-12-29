@@ -34,3 +34,9 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    每次改完畫面檔都要執行 node scripts/update-manifest.js 產生 update/web.json 一起推上去。
    底層有改（電腦 main.js、lib、preload；手機 Java、AndroidManifest）時，先把 desktop/package.json 的 surgeNative、Updater.java 的 NATIVE 加一，
    舊安裝檔就不會套用新畫面檔，要重下安裝檔。
+
+12. 新版安裝檔自動更新（2026/12/29 起，電腦 1.0.33、手機 1.0.17 開始有）：底層改了、線上更新換不了時，App 開啟後讀 update/installer.json，
+   有比自己新的版本就背景下載 download 資料夾裡的安裝檔，逐檔核對 SHA-256 與大小。電腦端下載到 userData/installer-update，使用者按「立即安裝」或關掉 Surge 時
+   用 /S --updated 安裝到原位置（立即安裝加 --force-run 裝完重開）；手機端下載到 App 暫存資料夾，跳出 Android 安裝畫面（使用者要按「安裝」，第一次要允許 Surge 安裝應用程式）。
+   每次把簽章好的安裝檔放進 download 後，一定要執行 node scripts/installer-manifest.js 產生 update/installer.json 一起推上去，
+   否則使用者收不到新版。手機 APK 交付時 build.gradle 的 versionName 要跟檔名版本一樣（versionCode 由它對應）。

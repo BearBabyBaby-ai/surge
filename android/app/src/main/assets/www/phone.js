@@ -514,6 +514,7 @@ async function boot(){
   if(li.path)openExplorer('檔案管理','',phoneSource(ROOT),{path:li.path});
 }
 // 線上更新：新的畫面檔已下載好
+on('apkReady',async d=>{if(!await U.confirmBox('Surge 新版 '+(d&&d.version||'')+' 已下載好','要現在安裝嗎？會跳出手機的安裝畫面，按「安裝」就好；第一次會先開設定頁，請允許 Surge 安裝應用程式，回到 Surge 會自動接著安裝。','立即安裝'))return;try{const r=await call('installApk');if(r==='none')U.toast('找不到下載好的安裝檔，下次開啟會重新下載');}catch(er){U.toast(er.message||String(er));}});
 on('updateReady',async d=>{if(await U.confirmBox('Surge 已更新到 '+(d&&d.version||'新版'),'新的畫面與功能已下載好，要現在套用嗎？畫面會重新載入；也可以等下次開啟 Surge 再套用。','立即套用'))call('applyUpdate');});
 on('launch',d=>{if(d&&d.path){if(tab!=='files')switchTab('files');openExplorer('檔案管理','',phoneSource(ROOT),{path:d.path});}});
 boot();

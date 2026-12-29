@@ -60,8 +60,10 @@ app.whenReady().then(() => {
   createWindow();
   // 線上更新：開啟後檢查 GitHub 上的新畫面檔，下載驗證好才通知畫面
   setTimeout(async () => { try { const v = await U.check(NATIVE); if (v && win) win.webContents.send('update:ready', { version: v }); } catch (e) {} }, 4000);
+  // 新版安裝檔：底層有改時背景下載、核對好才通知畫面（不按立即安裝的話，關掉 Surge 時自動安裝）
+  setTimeout(async () => { try { const v = await U.checkInstaller(EDITION); if (v && win) win.webContents.send('installer:ready', { version: v }); } catch (e) {} }, 8000);
 });
-app.on('window-all-closed', async () => { await A.stopMirror(); S.stop(); app.quit(); });
+app.on('window-all-closed', async () => { await A.stopMirror(); S.stop(); U.installNow(false); app.quit(); });
 
 const h = (name, fn) => ipcMain.handle(name, async (e, ...a) => fn(...a));
 
@@ -108,6 +110,7 @@ h('fs:driveRoots', () => F.driveRoots());
 h('fs:pickDir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
 h('sys:info', () => ({ sep: path.sep, platform: process.platform, version: U.version(), edition: EDITION }));
 h('update:apply', () => { if (win) win.webContents.reload(); return true; });
+h('installer:install', async () => { if (!U.hasPending()) return false; await A.stopMirror(); S.stop(); U.installNow(true); setTimeout(() => app.quit(), 300); return true; });
 
 
 // ---------- Google 雲端硬碟（使用者自己的帳號） ----------

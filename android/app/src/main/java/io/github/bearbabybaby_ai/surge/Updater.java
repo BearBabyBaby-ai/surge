@@ -26,7 +26,7 @@ import java.util.List;
  */
 final class Updater {
     /** 底層編號：Java 程式有改就要加一，並同步改 update/web.json 的 phone.native */
-    static final int NATIVE = 1;
+    static final int NATIVE = 2;
     private static final String RAW = "https://raw.githubusercontent.com/BearBabyBaby-ai/surge/main/";
     private static JSONObject state = null;
     private static File dir;
@@ -145,5 +145,54 @@ final class Updater {
         File[] l = f.listFiles();
         if (l != null) for (File c : l) delete(c);
         f.delete();
+    }
+
+    // ---------- 新版 APK：底層有改時背景下載、核對後跳出 Android 安裝畫面（裝 APK 一定要使用者按「安裝」） ----------
+    static File apkFile = null;
+
+    /** 有比自己新的 APK 就下載到 App 自己的暫存資料夾、核對 SHA-256；回傳新版本號，沒有就回傳 null */
+    static String checkApk(Context c) throws Exception {
+        File d = new File(c.getCacheDir(), "apk-update");
+        JSONObject m = new JSONObject(new String(get(RAW + "update/installer.json?t=" + System.currentTimeMillis()), StandardCharsets.UTF_8)).optJSONObject("phone");
+        long cur = versionCode(c);
+        if (m == null || m.optLong("versionCode", 0) <= cur) { delete(d); return null; }
+        String file = m.getString("file"), hash = m.getString("sha256");
+        long size = m.optLong("size", 0);
+        if (!hash.matches("[0-9a-f]{64}") || !file.matches("Surge_[^/\\\\]+\\.apk")) return null;
+        d.mkdirs();
+        File[] old = d.listFiles(); if (old != null) for (File f : old) if (!f.getName().equals(file)) f.delete();
+        File out = new File(d, file);
+        boolean ok = false;
+        try { ok = out.length() == size && hash.equals(shaFile(out)); } catch (Exception ignored) {}
+        if (!ok) {
+            File part = new File(d, file + ".part");
+            HttpURLConnection h = (HttpURLConnection) new URL(RAW + "download/" + URLEncoder.encode(file, "UTF-8").replace("+", "%20")).openConnection();
+            h.setConnectTimeout(15000); h.setReadTimeout(60000); h.setInstanceFollowRedirects(true);
+            h.setRequestProperty("User-Agent", "Surge");
+            try {
+                if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                try (InputStream i = h.getInputStream(); FileOutputStream o = new FileOutputStream(part)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = i.read(buf)) > 0) { md.update(buf, 0, n); o.write(buf, 0, n); }
+                }
+                if ((size > 0 && part.length() != size) || !hash.equals(hex(md.digest()))) { part.delete(); throw new Exception("APK 核對不符"); }
+                if (!part.renameTo(out)) throw new Exception("APK 存檔失敗");
+            } finally { h.disconnect(); }
+        }
+        apkFile = out;
+        return m.optString("version");
+    }
+
+    private static String shaFile(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream i = new FileInputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = i.read(b)) > 0) md.update(b, 0, n); }
+        return hex(md.digest());
+    }
+
+    private static String hex(byte[] d) {
+        StringBuilder s = new StringBuilder();
+        for (byte x : d) s.append(String.format("%02x", x));
+        return s.toString();
     }
 }

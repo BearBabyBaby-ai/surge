@@ -808,6 +808,7 @@ async function doDnsTest(){
   poll(); pollT=setInterval(poll,3000);
 })();
 // 線上更新：新的畫面檔已下載好
+api.on('installer:ready',async d=>{if(await U.confirmBox('Surge 新版 '+(d.version||'')+' 已下載好','要現在安裝嗎？Surge 會關閉，裝好自動重開；選「取消」的話，下次關掉 Surge 時會自動安裝。有時會跳 Windows 權限確認。','立即安裝'))api.installer_install().catch(er=>U.toast(er.message));});
 api.on('update:ready',async d=>{if(await U.confirmBox('Surge 已更新到 '+(d.version||'新版'),'新的畫面與功能已下載好，要現在套用嗎？畫面會重新載入；也可以等下次開啟 Surge 再套用。','立即套用'))api.update_apply();});
 
 // ---------- 書籤檢查：Chrome、Firefox 書籤的失效、異常、危險（Google 安全瀏覽）、重複 ----------

@@ -1,14 +1,14 @@
 {
  "desktop": {
-  "native": 9,
-  "version": "1.0.32",
+  "native": 10,
+  "version": "1.0.33",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "a4cc13bcd161f7d2ac15269b230dd8fdfbc6e9c86ae67d372309c0273ab23cae",
-   "renderer/desktop.js": "bebaefc2e8b3b0f93b15c570169a352fe25a13819c17e0cad42fbceb9fba4cea",
+   "renderer/desktop.js": "4b24f7a94638974ffa98e7060067708e06449fcfab89a6b506f3faa630d43b6f",
    "renderer/index.html": "aa11c06ede3faa5af6596bd284a321d4355b6e57d6997c0bfc9fbb7e0ddf4fad",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
@@ -138,8 +138,8 @@
   }
  },
  "phone": {
-  "native": 1,
-  "version": "1.0.16",
+  "native": 2,
+  "version": "1.0.17",
   "files": {
    "www/index.html": [
     "0dcf1be77995c6da4f891d391ae9d74523c771817c4355e744827be040e40981",
@@ -150,7 +150,7 @@
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "50a0db634db4b0d79bc5818bb8457d5250a8dfd616721bbee46b212f1159a1de",
+    "ad885042723ff7dda691b418ef9ce6e2ebe62a2527e228dc1475ae14c488666b",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
