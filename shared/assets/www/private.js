@@ -47,11 +47,11 @@ async function connect(){
   try{ws=new WebSocket(SERVER);}catch(e){wsTimer=setTimeout(connect,8000);return;}
   ws.onopen=async()=>{const dev=await H.deviceId();wsSend({t:'hello',dev,tok:st.tok,name:st.nick||'',online:st.online});};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data);}catch(x){return;}onWs(m);};
-  ws.onclose=ev=>{st.conn=false;Object.values(peers).forEach(p=>p.relay&&endPeer(p.uid,'relay'));if(ev.code===4003)return;render();wsTimer=setTimeout(connect,6000);};
+  ws.onclose=ev=>{st.conn=false;Object.keys(pend).forEach(k=>{const q=pend[k];delete pend[k];q.rej(new Error('配對站連線中斷'));});Object.values(peers).forEach(p=>p.relay&&endPeer(p.uid,'relay'));if(ev.code===4003)return;render();wsTimer=setTimeout(connect,6000);};
   ws.onerror=()=>{};
 }
 function onWs(m){
-  if(m.re&&pend[m.re]){const p=pend[m.re];delete pend[m.re];if(m.t==='err')p.rej(new Error(m.msg));else p.res(m);}
+  if(m.re&&pend[m.re]){const p=pend[m.re];delete pend[m.re];if(m.t==='err')p.rej(new Error(m.msg));else if(m.t==='offline')p.rej(new Error('對方離線'));else p.res(m);}
   switch(m.t){
     case 'hello':st.conn=true;st.uid=m.uid;st.tok=m.tok;kvSet('id',{uid:m.uid,tok:m.tok});st.authorCode=m.authorCode||st.authorCode;
       st.friends={};m.friends.forEach(f=>st.friends[f.uid]=f);st.groups={};m.groups.forEach(g=>st.groups[g.gid]=g);st.reqs=m.reqs||[];saveLists();render();break;
@@ -61,12 +61,12 @@ function onWs(m){
     case 'req':st.reqs.push(m.req);render();break;
     case 'codeUsed':st.code=null;st.codeExp=0;render();break;
     case 'friend':st.friends[m.friend.uid]=m.friend;saveLists();render();break;
-    case 'unfriend':delete st.friends[m.uid];endPeer(m.uid,'bye');saveLists();render();break;
+    case 'unfriend':delete st.friends[m.uid];endPeer(m.uid,'unfriend');saveLists();render();break;
     case 'group':st.groups[m.group.gid]=m.group;saveLists();render();break;
     case 'left':{const g=st.groups[m.gid];if(g){g.members=g.members.filter(x=>x.uid!==m.uid);render();}break;}
     case 'signal':onSignal(m.from,m.data);break;
     case 'relay':onData(m.from,m.data);break;
-    case 'banned':st.banned=m.reason||'違規';kvSet('banned',st.banned);notifyActive();Object.keys(peers).forEach(u=>endPeer(u,'bye'));render();break;
+    case 'banned':st.banned=m.reason||'違規';kvSet('banned',st.banned);notifyActive();Object.keys(peers).forEach(u=>endPeer(u,'banned'));render();break;
   }
 }
 function saveLists(){kvSet('lists',{friends:st.friends,groups:st.groups});}
@@ -117,19 +117,25 @@ async function onSignal(from,d){
   }catch(e){}
 }
 function sharesGroup(uid){return Object.values(st.groups).some(g=>g.members.some(x=>x.uid===uid));}
+const FATAL={bye:'你已切換離線，傳送已停止',kick:'偵測到違規內容，連線已中止',unfriend:'已不是好友',banned:'私密連線功能已停用'};
 function endPeer(uid,why,notify,fromRemote){const p=peers[uid];if(!p)return;delete peers[uid];clearTimeout(p.idleT);clearTimeout(p.failT);
   if(notify&&!fromRemote)sig(uid,{k:'bye'}).catch(()=>{});
   try{if(p.dc)p.dc.close();}catch(e){}try{if(p.pc)p.pc.close();}catch(e){}
   flushWaiters(p,new Error('連線已中斷'));
-  Object.values(xfers).forEach(x=>{if(x.peer===uid&&!x.done){x.done=true;x.fail=true;updFile(x,{state:'fail'});}});delete queues[uid];
-  Object.keys(pendingFiles).forEach(k=>{if(pendingFiles[k].peer===uid)delete pendingFiles[k];});
+  // 連線斷掉（網路切換、配對站重連、直連失敗）不算失敗：傳送中的檔案自動重新連線、從斷掉的地方續傳
+  const fatal=FATAL[why]?(fromRemote&&why==='bye'?'對方已切換離線或結束連線':FATAL[why]):null;
+  Object.values(xfers).forEach(x=>{if(x.peer!==uid||x.done)return;
+    if(fatal){x.done=true;x.fail=true;x.err=fatal;updFile(x,{state:'fail',err:fatal});return;}
+    if(x.recv)recvPaused(x);});
+  if(fatal){delete queues[uid];Object.keys(pendingFiles).forEach(k=>{if(pendingFiles[k].peer===uid)delete pendingFiles[k];});}
   if(p.open&&set.keep==='drop')msgsDel('u:'+uid).then(render);
   notifyActive();render();}
 // 傳送：文字（JSON）走資料通道，轉送時走配對站
 function sendData(p,d){touch(p);if(p.relay)return req({t:'relay',to:p.uid,data:d},20000);p.dc.send(JSON.stringify(d));return Promise.resolve();}
-async function sendBin(p,id,buf){touch(p);
-  if(p.relay){const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return req({t:'relay',to:p.uid,data:{k:'chunk',id,b:btoa(s)}},30000);}
-  const dc=p.dc;if(dc.bufferedAmount>4*1024*1024)await new Promise(r=>{const f=()=>{dc.removeEventListener('bufferedamountlow',f);r();};dc.addEventListener('bufferedamountlow',f);});
+async function sendBin(p,id,buf,off){touch(p);
+  if(p.relay){const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return req({t:'relay',to:p.uid,data:{k:'chunk',id,o:off,b:btoa(s)}},30000);}
+  const dc=p.dc;if(!dc||dc.readyState!=='open')throw new Error('連線中斷');
+  if(dc.bufferedAmount>4*1024*1024)await new Promise((r,j)=>{const f=()=>{dc.removeEventListener('bufferedamountlow',f);clearInterval(t);r();};const t=setInterval(()=>{if(dc.readyState!=='open'){dc.removeEventListener('bufferedamountlow',f);clearInterval(t);j(new Error('連線中斷'));}},1000);dc.addEventListener('bufferedamountlow',f);});
   const head=new TextEncoder().encode(id.padEnd(16).slice(0,16));const out=new Uint8Array(16+buf.byteLength);out.set(head,0);out.set(new Uint8Array(buf),16);dc.send(out.buffer);}
 
 // ---------- 收到資料 ----------
@@ -137,7 +143,10 @@ const xfers={};          // 傳送中／接收中的檔案
 const pendingFiles={};   // 對方傳來、等我按接收的檔案
 async function onData(from,d){
   const p=getPeer(from,false);if(p)touch(p);
-  if(d.k==='chunk'){const b=atob(d.b);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return recvChunk(from,d.id,u.buffer);}
+  if(d.k==='chunk'){const b=atob(d.b);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return recvChunk(from,d.id,u.buffer,d.o);}
+  if(d.k==='where'){const x=xfers[d.id];if(!x||!x.recv||x.peer!==from||x.done)return sendTo(from,{k:'at',id:d.id,got:-1});await x.q.catch(()=>{});x.exp=x.got;clearTimeout(x.pauseT);updFile(x,{state:'recving'});return sendTo(from,{k:'at',id:d.id,got:x.got});}
+  if(d.k==='at'){const w=atWait[d.id];if(w){delete atWait[d.id];w(d.got);}return;}
+  if(d.k==='xerr'){const x=xfers[d.id];if(x&&x.peer===from&&!x.done){x.done=true;x.err=String(d.msg||'對方接收失敗').slice(0,60);updFile(x,{state:'fail',err:x.err});}return;}
   const chat=d.g?'g:'+d.g:'u:'+from;
   if(d.k==='msg'){const kind=M.checkText(d.text,MOD);
     if(kind){await kick(from,chat,kind,d);return;}
@@ -156,9 +165,17 @@ async function onData(from,d){
   else if(d.k==='done'){const x=xfers[d.id];if(x&&x.recv)finishRecv(x);}
 }
 function onChunk(from,buf){const id=new TextDecoder().decode(new Uint8Array(buf,0,16)).trim();recvChunk(from,id,buf.slice(16));}
-async function recvChunk(from,id,buf){const x=xfers[id];if(!x||x.peer!==from||x.done)return;
-  x.q=x.q.then(async()=>{x.handle=await H.saveWrite(x.handle,buf,x.got===0,x.name);x.got+=buf.byteLength;prog(x);});}
-async function finishRecv(x){await x.q;x.done=true;const path=x.handle?await H.saveClose(x.handle):null;
+async function recvChunk(from,id,buf,off){const x=xfers[id];if(!x||x.peer!==from||x.done)return;
+  if(x.exp==null)x.exp=x.got;if(off!=null&&off!==x.exp)return; // 重送或舊連線的資料，略過
+  x.exp+=buf.byteLength;clearTimeout(x.pauseT);
+  x.q=x.q.then(async()=>{if(x.done)return;try{x.handle=await H.saveWrite(x.handle,buf,x.got===0,x.name);}catch(e){recvFail(x,'存檔失敗：'+(e&&e.message||'無法寫入'));throw e;}x.got+=buf.byteLength;prog(x);});x.q.catch(()=>{});}
+function recvFail(x,msg){if(x.done)return;x.done=true;updFile(x,{state:'fail',err:msg});sendTo(x.peer,{k:'xerr',id:x.id,msg:'對方'+msg}).catch(()=>{});}
+// 接收中斷線：保留已收到的部分，等對方重新連線續傳；90 秒沒接上才算失敗
+function recvPaused(x){updFile(x,{state:'retry'});clearTimeout(x.pauseT);x.pauseT=setTimeout(()=>{if(!x.done&&!peers[x.peer]){x.done=true;updFile(x,{state:'fail',err:'連線中斷，接收未完成'});}},90000);}
+const atWait={};
+async function sendTo(uid,d){const p=await openPeer(uid);return sendData(p,d);}
+function askAt(p,id){return new Promise((res,rej)=>{const t=setTimeout(()=>{delete atWait[id];rej(new Error('對方沒有回應'));},20000);atWait[id]=g=>{clearTimeout(t);res(g);};sendData(p,{k:'where',id}).catch(e=>{clearTimeout(t);delete atWait[id];rej(e);});});}
+async function finishRecv(x){try{await x.q;}catch(e){return;}if(x.done)return;clearTimeout(x.pauseT);if(x.got!==x.size)return recvFail(x,'檔案不完整（收到 '+U.size(x.got)+'／'+U.size(x.size)+'）');x.done=true;const path=x.handle?await H.saveClose(x.handle):null;
   if(x.img&&path){const k=await M.checkImage(H.fileUrl(path),opts.base,MOD);if(k){await H.removeFile(path);await kick(x.peer,x.chat,k,{});updFile(x,{state:'masked'});return;}}
   updFile(x,{state:'done',path});}
 async function updMsg(id,patch){const m=await msgGet(id);if(!m)return;Object.assign(m,patch);await msgPut(m);render();}
@@ -167,8 +184,8 @@ let updQ=Promise.resolve();
 function updFile(x,patch){if(!x.bid)return updMsg(x.msg,patch);
   updQ=updQ.then(async()=>{const m=await msgGet(x.bid);if(!m)return;const it=m.items.find(i=>i.id===x.item);if(it)Object.assign(it,patch);m.state=batchState(m);await msgPut(m);render();});return updQ;}
 function batchState(m){const s=m.items.map(i=>i.state);
-  if(m.from==='me'){if(s.some(v=>v==='sending'))return 'sending';if(s.some(v=>v==='wait'))return 'wait';if(s.every(v=>v==='fail'))return 'fail';return s.some(v=>v==='sent')?'sent':'rejected';}
-  if(s.some(v=>v==='recving'))return 'recving';if(s.some(v=>v==='ask'))return 'ask';return 'done';}
+  if(m.from==='me'){if(s.some(v=>v==='sending'))return 'sending';if(s.some(v=>v==='retry'))return 'retry';if(s.some(v=>v==='wait'))return 'wait';if(s.every(v=>v==='fail'))return 'fail';return s.some(v=>v==='sent')?'sent':'rejected';}
+  if(s.some(v=>v==='recving'))return 'recving';if(s.some(v=>v==='retry'))return 'retry';if(s.some(v=>v==='ask'))return 'ask';return 'done';}
 function mkThumb(path){return new Promise(res=>{const i=new Image();const t=setTimeout(()=>res(''),5000);i.onload=()=>{clearTimeout(t);try{const c=document.createElement('canvas');const k=Math.min(1,200/Math.max(i.width,i.height));c.width=Math.max(1,Math.round(i.width*k));c.height=Math.max(1,Math.round(i.height*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.6));}catch(e){res('');}};i.onerror=()=>{clearTimeout(t);res('');};i.src=H.thumbUrl(path);});}
 function prog(x){const r=x.tr({got:x.got,total:x.size,name:x.name});x.pct=r.pct;x.info=U.size(x.got)+'／'+U.size(x.size)+'・'+r.speedTxt+(r.eta?'・'+r.eta.replace('剩約','剩'):'');
   const now=Date.now();if(now-(x.lastDraw||0)>300){x.lastDraw=now;drawProg(x);}}
@@ -201,7 +218,7 @@ async function sendFiles(chat,files){const g=chat.startsWith('g:')?chat.slice(2)
     await msgPut({id:base,chat,from:'me',ts,kind:'file',file:{name:f.name,size:f.size,img,path:f.path},state:on.length?'wait':'fail'});st.last[chat]=ts;render();
     for(const u of on){const id=multi?base+'-'+u.slice(-4):base;
       try{const p=await openPeer(u);xfers[id]={id,msg:base,peer:u,chat,file:f,size:f.size,name:f.name,got:0,tr:U.xtrack(f.size),q:Promise.resolve(),recv:false};
-        await sendData(p,{k:'file',id,name:f.name,size:f.size,img,ts,g});}catch(e){updMsg(base,{state:'fail'});}}
+        await sendData(p,{k:'file',id,name:f.name,size:f.size,img,ts,g});}catch(e){delete xfers[id];updMsg(base,{state:'fail',err:'傳送失敗：'+e.message});}}
     return;}
   // 同一次選的一批：對方只看到一則相簿
   const bid=rid();const items=[];
@@ -211,24 +228,38 @@ async function sendFiles(chat,files){const g=chat.startsWith('g:')?chat.slice(2)
     try{const p=await openPeer(u);
       items.forEach((it,i)=>{const id=it.id+sfx;xfers[id]={id,bid,item:it.id,msg:bid,peer:u,chat,file:files[i],size:it.size,name:it.name,got:0,tr:U.xtrack(it.size),q:Promise.resolve(),recv:false};});
       await sendData(p,{k:'batch',id:bid+sfx,items:items.map(it=>({id:it.id+sfx,name:it.name,size:it.size,img:it.img,th:it.th})),ts,g});
-    }catch(e){items.forEach(it=>updFile({bid,item:it.id},{state:'fail'}));}}
+    }catch(e){items.forEach(it=>{delete xfers[it.id+sfx];updFile({bid,item:it.id},{state:'fail',err:'傳送失敗：'+e.message});});}}
 }
 // 同一個對象一次傳一個檔案，依序排隊
 const queues={};
 function enqueue(x){const q=queues[x.peer]||(queues[x.peer]={list:[],run:false});q.list.push(x);if(!q.run)runQ(x.peer);}
 async function runQ(uid){const q=queues[uid];if(!q)return;q.run=true;while(q.list.length){const x=q.list.shift();await pump(x);}q.run=false;}
-async function pump(x){const p=peers[x.peer];if(!p){x.done=true;return updFile(x,{state:'fail'});}
-  updFile(x,{state:'sending'});
-  try{const step=p.relay?RCHUNK:CHUNK;
-    for(let off=0;off<x.size;off+=step){if(x.done||!peers[x.peer])throw new Error('中斷');
-      const buf=await H.readChunk(x.file,off,Math.min(step,x.size-off));await sendBin(p,x.id,buf);x.got=off+buf.byteLength;prog(x);}
-    await sendData(p,{k:'done',id:x.id});x.done=true;updFile(x,{state:'sent'});
-  }catch(e){x.done=true;updFile(x,{state:'fail'});}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const fatalErr=m=>{const e=new Error(m);e.fatal=true;return e;};
+// 傳送：斷線會自動重新連線（直連不行就改配對站轉送），問對方收到哪裡再接著傳；連續 2 分鐘接不上才算失敗
+async function pump(x){updFile(x,{state:'sending'});let until=0,resume=false;
+  for(;;){
+    try{if(x.done)throw fatalErr(x.err||'已停止');
+      const p=await openPeer(x.peer);
+      if(resume){const at=await askAt(p,x.id);if(at<0)throw fatalErr('對方已取消接收');x.got=at;resume=false;updFile(x,{state:'sending'});}
+      const step=p.relay?RCHUNK:CHUNK;
+      for(let off=x.got;off<x.size;){if(x.done)throw fatalErr(x.err||'已停止');if(peers[x.peer]!==p)throw new Error('連線中斷');
+        let buf;try{buf=await H.readChunk(x.file,off,Math.min(step,x.size-off));}catch(e){throw fatalErr('讀取檔案失敗');}
+        if(!buf||!buf.byteLength)throw fatalErr('讀取檔案失敗');
+        await sendBin(p,x.id,buf,off);off+=buf.byteLength;x.got=off;until=0;prog(x);}
+      await sendData(p,{k:'done',id:x.id});x.done=true;return updFile(x,{state:'sent'});
+    }catch(e){
+      if(x.done)return; // 別處已處理（對方拒絕、對方回報失敗、斷線停止）
+      if(e.fatal){x.done=true;x.err=e.message;return updFile(x,{state:'fail',err:e.message});}
+      if(!until)until=Date.now()+120000;
+      if(Date.now()>until){x.done=true;return updFile(x,{state:'fail',err:'連線中斷，重試 2 分鐘仍無法續傳（'+e.message+'）'});}
+      updFile(x,{state:'retry'});resume=true;await sleep(3000);}
+  }}
 async function acceptFile(id,yes){const f=pendingFiles[id];if(!f)return;delete pendingFiles[id];const p=peers[f.peer];
   const x={id,msg:id,bid:f.bid,item:f.bid?id:null,peer:f.peer,chat:f.chat,name:f.name,size:f.size,img:f.img,got:0,tr:U.xtrack(f.size),q:Promise.resolve(),recv:true,handle:null};
-  if(!yes){if(p)sendData(p,{k:'reject',id}).catch(()=>{});return updFile(x,{state:'rejected'});}
-  if(!p){return updFile(x,{state:'fail'});}
-  xfers[id]=x;await updFile(x,{state:'recving'});sendData(p,{k:'accept',id}).catch(()=>{});}
+  if(!yes){sendTo(f.peer,{k:'reject',id}).catch(()=>{});return updFile(x,{state:'rejected'});}
+  xfers[id]=x;x.exp=0;await updFile(x,{state:'recving'});
+  try{await sendTo(f.peer,{k:'accept',id});}catch(e){x.done=true;updFile(x,{state:'fail',err:'連不上對方：'+e.message});}}
 async function acceptBatch(bid,ids){const m=await msgGet(bid);if(!m)return;for(const it of m.items){if(it.state!=='ask')continue;await acceptFile(it.id,!ids||ids.includes(it.id));}}
 function pickBatch(bid){msgGet(bid).then(m=>{if(!m)return;const ask=m.items.filter(i=>i.state==='ask');
   const d=U.dialog('<h3>選擇要接收的檔案</h3><div class="cx-pick">'+ask.map(i=>'<label class="cx-f"><input type="checkbox" checked value="'+esc(i.id)+'">'+(i.th?'<img src="'+esc(i.th)+'" class="cx-pth" alt="">':U.bubble(i.img?'img':fileIcon(i.name),i.img?'g':'c',32))+'<span class="ell" style="flex:1">'+esc(i.name)+'</span><span class="note">'+U.size(i.size)+'</span></label>').join('')+'</div><div class="acts"><button class="btn out" data-a="no">取消</button><button class="btn pri" data-a="ok">接收所選</button></div>');
@@ -312,7 +343,7 @@ function bubbleOf(m,group){
   if(m.kind==='kick')return '<div class="cx-ask cx-kick"><span class="cx-redt" style="font-size:14px">偵測到'+esc(m.text)+'內容，已自動踢出對方</span><span class="note">對方的私密連線功能已停用，不能再連線任何人</span><div class="cx-row"><button class="btn out" data-a="delchat">刪除對話</button></div></div>';
   const me=m.from==='me';const cls='cx-b '+(me?'me':'you');
   const who=group&&!me?'<span class="cx-who">'+esc(nameOf(m.from))+'</span>':'';
-  const stTxt={sending:'傳送中',sent:'已傳送',part:'部分成員離線',fail:'對方離線，無法傳送',wait:'等對方接收',rejected:'對方已拒絕',recving:'接收中',done:'已接收'}[m.state]||'';
+  const stTxt=m.state==='fail'&&!me?'接收失敗':{sending:'傳送中',sent:'已傳送',part:'部分成員離線',fail:'對方離線，無法傳送',retry:'連線中斷，自動重新連線續傳中',wait:'等對方接收',rejected:'對方已拒絕',recving:'接收中',done:'已接收'}[m.state]||'';
   if(m.state==='masked')return '<div class="'+cls+'" style="color:var(--mut)">'+who+'（訊息已遮蔽）<small>'+hm(m.ts)+'</small></div>';
   if(m.kind==='batch')return batchBubble(m,me,cls,who,stTxt);
   let body='';
@@ -324,7 +355,7 @@ function bubbleOf(m,group){
     if(x)body+='<div class="cx-pinfo" data-x="'+x.id+'">'+esc(x.info||'準備中')+'</div><div class="cx-bar"><i data-xb="'+x.id+'" style="width:'+(x.pct||0)+'%"></i></div>';
     if(m.state==='ask')return '<div class="cx-ask">'+who+body+'<div class="cx-row"><button class="btn pri" data-acc="'+m.id+'">接收</button><button class="btn out" data-rej="'+m.id+'">拒絕</button></div></div>';}
   const fail=m.state==='fail'&&me;
-  return '<div class="'+cls+'"'+(fail?' style="opacity:.6"':'')+(m.kind==='file'&&m.file.img?' data-img="1"':'')+'>'+who+body+'<small>'+hm(m.ts)+(stTxt&&!fail?'・'+stTxt:'')+'</small></div>'+(fail?'<span class="cx-fail">對方離線，無法傳送</span>':'');}
+  return '<div class="'+cls+'"'+(fail?' style="opacity:.6"':'')+(m.kind==='file'&&m.file.img?' data-img="1"':'')+'>'+who+body+'<small>'+hm(m.ts)+(stTxt&&!fail?'・'+stTxt:'')+'</small></div>'+(fail?'<span class="cx-fail">'+esc(m.err||'對方離線，無法傳送')+'</span>':'')+(m.state==='fail'&&!me&&m.err?'<span class="cx-fail" style="align-self:flex-start">'+esc(m.err)+'</span>':'');}
 function batchBubble(m,me,cls,who,stTxt){const n=m.items.length,allImg=m.items.every(i=>i.img);
   const show=m.items.slice(0,9);
   const cells=show.map((i,k)=>{const path=i.path;const ok=path&&(me||i.state==='done');const more=k===8&&n>9?'<span class="cx-more">+'+(n-9)+'</span>':'';
@@ -338,7 +369,7 @@ function batchBubble(m,me,cls,who,stTxt){const n=m.items.length,allImg=m.items.e
   const body=who+head+'<div class="cx-grid'+(show.length<3?' c'+show.length:'')+'">'+cells+'</div>'+prog;
   if(m.state==='ask'&&!me)return '<div class="cx-ask cx-batch">'+body+'<div class="cx-row"><button class="btn pri" data-bacc="'+m.id+'">全部接收</button><button class="btn out" data-bpick="'+m.id+'">挑選</button><button class="btn out" data-brej="'+m.id+'">拒絕</button></div></div>';
   const fail=m.state==='fail'&&me;
-  return '<div class="'+cls+' cx-batch"'+(fail?' style="opacity:.6"':'')+'>'+body+'<small>'+hm(m.ts)+(stTxt&&!fail?'・'+stTxt:'')+'</small></div>'+(fail?'<span class="cx-fail">對方離線，無法傳送</span>':'');}
+  return '<div class="'+cls+' cx-batch"'+(fail?' style="opacity:.6"':'')+'>'+body+'<small>'+hm(m.ts)+(stTxt&&!fail?'・'+stTxt:'')+'</small></div>'+(fail?'<span class="cx-fail">'+esc((m.items.find(i=>i.err)||{}).err||m.err||'對方離線，無法傳送')+'</span>':'');}
 function fileIcon(n){const e=(n.split('.').pop()||'').toLowerCase();if(/mp4|mov|mkv|avi|webm|3gp/.test(e))return 'vid';if(/mp3|m4a|wav|flac|aac|ogg/.test(e))return 'mus';if(/zip|rar|7z|gz|tar/.test(e))return 'zip';if(e==='apk')return 'apk';return 'doc';}
 function nameOf(uid){if(uid===st.uid)return '我';if(st.friends[uid])return st.friends[uid].name;for(const g of Object.values(st.groups)){const x=g.members.find(m=>m.uid===uid);if(x)return x.name;}return '對方';}
 function drawProg(x){if(!root)return;if(x.bid){const xs=Object.values(xfers).filter(z=>z.bid===x.bid&&(z.recv||z.started));const got=xs.reduce((a,z)=>a+z.got,0),all=xs.reduce((a,z)=>a+z.size,0);const a=root.querySelector('[data-bx="'+x.bid+'"]'),b=root.querySelector('[data-bxb="'+x.bid+'"]');if(a)a.textContent=x.info;if(b){b.style.width=(all?Math.round(got/all*100):0)+'%';return;}if(view.scr==='chat'&&view.chat===x.chat)render();return;}const a=root.querySelector('[data-x="'+x.id+'"]'),b=root.querySelector('[data-xb="'+x.id+'"]');if(a)a.textContent=x.info;if(b)b.style.width=(x.pct||0)+'%';else if(view.scr==='chat'&&view.chat===x.chat)render();}
