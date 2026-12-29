@@ -6,7 +6,7 @@ workers_dev = true
 [vars]
 AUTHOR_CODE = "1314520"
 # 作者綁定碼的雜湊（綁定碼本身不放程式庫）。作者在自己的 Surge 輸入綁定碼，作者私密碼就指到那台裝置。
-AUTHOR_CLAIM_HASH = "009db7149fcdf079b28bc77f29dd5432715789f24a41f091bedd534623bf03ce"
+AUTHOR_CLAIM_HASH = "9438a509d0f959d4a71c60ce7e837aa9d3c0627447b487a434851c5f055cea9a"
 
 [[durable_objects.bindings]]
 name = "HUB"
