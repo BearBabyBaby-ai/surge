@@ -1,0 +1,17 @@
+name = "surge-private"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+AUTHOR_CODE = "1314520"
+# 作者綁定碼的雜湊（綁定碼本身不放程式庫）。作者在自己的 Surge 輸入綁定碼，作者私密碼就指到那台裝置。
+AUTHOR_CLAIM_HASH = "009db7149fcdf079b28bc77f29dd5432715789f24a41f091bedd534623bf03ce"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
