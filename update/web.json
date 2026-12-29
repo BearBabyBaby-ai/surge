@@ -1,7 +1,7 @@
 {
  "desktop": {
-  "native": 11,
-  "version": "1.0.39",
+  "native": 12,
+  "version": "1.0.40",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"

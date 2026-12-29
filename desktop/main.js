@@ -1,5 +1,5 @@
 // Surge 電腦端主程式
-const { app, BrowserWindow, ipcMain, shell, nativeImage, protocol, net: enet, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeImage, protocol, net: enet, dialog, safeStorage, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -26,12 +26,17 @@ function mimeOf(f) {
 }
 
 function createWindow() {
+  // 視窗依螢幕可用範圍（扣掉工作列）開啟，避免底下被工作列蓋住
+  let wa = { width: 1440, height: 940 };
+  try { wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize; } catch (e) {}
+  const W = Math.min(1440, wa.width), Hh = Math.min(940, wa.height);
   win = new BrowserWindow({
-    width: 1440, height: 940, minWidth: 1024, minHeight: 680, title: 'Surge',
+    width: W, height: Hh, minWidth: Math.min(1024, W), minHeight: Math.min(680, Hh), center: true, title: 'Surge',
     icon: path.join(__dirname, 'build', 'Surge.ico'), backgroundColor: '#dcf0fa', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
   });
   win.setMenuBarVisibility(false);
+  if (wa.height < 940 || wa.width < 1440) win.maximize();
   win.loadURL('surge://app/index.html');
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.on('closed', () => { win = null; });
