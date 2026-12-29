@@ -43,7 +43,7 @@ function req(o,ms){return new Promise((res,rej)=>{const re='r'+(++reSeq);o.re=re
 async function connect(){
   clearTimeout(wsTimer);if(st.banned)return;
   try{ws=new WebSocket(SERVER);}catch(e){wsTimer=setTimeout(connect,8000);return;}
-  ws.onopen=async()=>{const dev=await H.deviceId();wsSend({t:'hello',dev,tok:st.tok,name:H.deviceName(),online:st.online});};
+  ws.onopen=async()=>{const dev=await H.deviceId();wsSend({t:'hello',dev,tok:st.tok,name:st.nick||'',online:st.online});};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data);}catch(x){return;}onWs(m);};
   ws.onclose=ev=>{st.conn=false;Object.values(peers).forEach(p=>p.relay&&endPeer(p.uid,'relay'));if(ev.code===4003)return;render();wsTimer=setTimeout(connect,6000);};
   ws.onerror=()=>{};
@@ -53,6 +53,7 @@ function onWs(m){
   switch(m.t){
     case 'hello':st.conn=true;st.uid=m.uid;st.tok=m.tok;kvSet('id',{uid:m.uid,tok:m.tok});st.authorCode=m.authorCode||st.authorCode;
       st.friends={};m.friends.forEach(f=>st.friends[f.uid]=f);st.groups={};m.groups.forEach(g=>st.groups[g.gid]=g);st.reqs=m.reqs||[];saveLists();render();break;
+    case 'rename':if(st.friends[m.uid])st.friends[m.uid].name=m.name;Object.values(st.groups).forEach(g=>g.members.forEach(x=>{if(x.uid===m.uid)x.name=m.name;}));st.reqs.forEach(r=>{if(r.from.uid===m.uid)r.from.name=m.name;});saveLists();render();break;
     case 'presence':if(st.friends[m.uid]){st.friends[m.uid].online=m.online;if(m.banned)st.friends[m.uid].banned=true;}
       Object.values(st.groups).forEach(g=>g.members.forEach(x=>{if(x.uid===m.uid)x.online=m.online;}));if(!m.online)endPeer(m.uid,'offline');render();break;
     case 'req':st.reqs.push(m.req);render();break;
@@ -246,7 +247,7 @@ const sendSvg='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" strok
 async function lastOf(){const all=await allMsgs();const last={};all.forEach(m=>{const l=last[m.chat];if(!l||m.ts>l.ts)last[m.chat]=m;});return last;}
 function preview(m){if(!m)return '';if(m.kind==='file')return m.file.name;if(m.kind==='kick')return '已自動踢出';if(m.state==='masked')return '（訊息已遮蔽）';return m.text;}
 let homeSeq=0,codeBusy=false;
-async function drawHome(){const seq=++homeSeq;if(st.conn&&!(st.code&&st.codeExp>Date.now())&&!codeBusy){codeBusy=true;newCode().finally(()=>{codeBusy=false;});}const last=await lastOf();if(seq!==homeSeq||view.scr!=='home')return;
+async function drawHome(){const seq=++homeSeq;if(!st.nick)return drawNick();if(st.conn&&!(st.code&&st.codeExp>Date.now())&&!codeBusy){codeBusy=true;newCode().finally(()=>{codeBusy=false;});}const last=await lastOf();if(seq!==homeSeq||view.scr!=='home')return;
   const codeLeft=st.code&&st.codeExp>Date.now();
   const rows=[];
   if(view.tab!=='group')Object.values(st.friends).forEach(f=>rows.push({chat:'u:'+f.uid,name:f.name,key:f.uid,on:f.online&&!f.banned,banned:f.banned,last:last['u:'+f.uid]}));
@@ -268,6 +269,14 @@ async function newCode(){try{const r=await req({t:'code'});st.code=r.code;st.cod
 function showQr(){if(!(st.code&&st.codeExp>Date.now()))return;
   const qr=window.SQR?window.SQR.svg('surge-private:'+st.code,6):'';
   U.dialog('<h3>我的私密碼</h3>'+(qr?'<div style="display:flex;justify-content:center;background:#fff;border-radius:16px;padding:10px">'+qr+'</div>':'')+'<div class="cx-code">'+st.code+'</div><p class="note" style="text-align:center">對方在 Surge 私密頁輸入這組數字，或用 QR Code 掃描</p><div class="acts"><button class="btn pri" onclick="this.closest(\'.mask\').click()">關閉</button></div>');}
+// 暱稱：好友、群組、邀請都只顯示暱稱，不顯示裝置名稱；第一次進私密要先取暱稱
+function nickOk(n){n=String(n||'').trim();if(!n)return '請輸入暱稱';if(n.length>12)return '暱稱最多 12 個字';if(M.checkText(n))return '暱稱不能用這些字';return '';}
+async function saveNick(n){n=String(n||'').trim();const bad=nickOk(n);if(bad){U.toast(bad);return false;}st.nick=n;kvSet('nick',n);if(st.conn)wsSend({t:'name',name:n});return true;}
+function drawNick(){root.innerHTML='<div class="page cx">'+statusRow()+
+  '<div class="card glass"><div class="ttl"><span>先取一個暱稱</span><span class="note">好友看到的是暱稱，不會顯示裝置名稱</span></div><div class="cx-row"><input class="cx-in" id="cx-nick" maxlength="12" placeholder="最多 12 個字" style="letter-spacing:0;font-size:16px"><button class="btn pri" data-a="nicksave">確定</button></div></div></div>';
+  const i=root.querySelector('#cx-nick');i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)saveNick(i.value).then(ok=>ok&&render());});}
+function editNick(){const d=U.dialog('<h3>我的暱稱</h3><input type="text" class="cx-in" id="cx-nk2" maxlength="12" placeholder="最多 12 個字" style="letter-spacing:0;font-size:15px" value="'+esc(st.nick||'')+'"><div class="acts"><button class="btn out" data-a="no">取消</button><button class="btn pri" data-a="ok">儲存</button></div>');
+  d.node.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='no')return d.close();if(await saveNick(d.node.querySelector('#cx-nk2').value)){d.close();render();}});}
 async function newGroup(){const fs=Object.values(st.friends).filter(f=>!f.banned);if(!fs.length)return U.toast('先加好友才能建立群組');
   const d=U.dialog('<h3>建立群組</h3><input type="text" class="cx-in" id="cx-gn" placeholder="群組名稱" style="letter-spacing:0;font-size:15px"><div class="cx-pick">'+fs.map(f=>'<label class="cx-f"><input type="checkbox" value="'+f.uid+'">'+av(f.name,f.uid,32)+'<span style="flex:1">'+esc(f.name)+'</span></label>').join('')+'</div><div class="acts"><button class="btn out" data-a="no">取消</button><button class="btn pri" data-a="ok">建立</button></div>');
   d.node.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='no')return d.close();
@@ -348,6 +357,8 @@ function typeOf(n){const e=(n.split('.').pop()||'').toLowerCase();if(/mp4|mov|mk
 // 設定
 function drawSet(){root.innerHTML='<div class="page cx">'+
   '<div class="cx-top glass"><button class="cx-ib" data-a="back" aria-label="返回">'+backSvg+'</button><span style="font-size:16px">設定</span></div>'+
+  '<div class="ttl"><span>我的暱稱</span></div>'+
+  '<div class="cx-set"><span>'+esc(st.nick||'')+'</span><button class="btn out" data-a="nickedit">修改</button></div>'+
   '<div class="ttl"><span>紀錄</span></div>'+
   '<div class="cx-set"><span>對話與檔案紀錄</span><div class="seg"><button data-keep="keep" class="'+(set.keep==='keep'?'on':'')+'">一直保留</button><button data-keep="drop" class="'+(set.keep==='drop'?'on':'')+'">斷線後刪除</button></div></div>'+
   '<button class="btn out cx-red" data-a="clear" style="flex-shrink:0">'+U.ic('trash','#b02a2a',18)+'清除全部紀錄</button>'+
@@ -398,17 +409,31 @@ async function onClick(e){const t=e.target;
     case 'clear':if(await U.confirmBox('清除全部紀錄','所有好友與群組的對話和檔案紀錄都會刪除（已收到的檔案仍留在存放位置）。','清除',true)){await msgsClear();U.toast('已清除');}return;
     case 'delchat':if(await U.confirmBox('刪除對話','這個對話的紀錄會全部刪除。','刪除',true)){await msgsDel(view.chat);render();}return;
     case 'mail':return mail();
+    case 'nicksave':{const i=root.querySelector('#cx-nick');return saveNick(i&&i.value).then(ok=>ok&&render());}
+    case 'nickedit':return editNick();
     case 'album':return openAlbum(view.chat);
     case 'addauthor':{if(!st.conn)return U.toast('還沒連上配對站');try{await req({t:'add',code:st.authorCode});U.toast('已送出好友邀請給作者');}catch(er){U.toast(er.message);}return;}
   }}
 
 // ---------- 啟動 ----------
 let started=false;
-async function init(host,el,o){H=host;root=el;opts=o||{};root.addEventListener('click',onClick);
+// 電腦端：檔案、圖片直接拖進聊天室就傳送（一次拖多個＝同一批，合成相簿泡泡）；拖文字進來放進輸入框
+function canDrop(){if(!H||!H.dropFiles||view.scr!=='chat')return false;const i=chatInfo(view.chat);return !i.banned&&i.on&&st.conn;}
+function bindDrop(el){if(el.__pvDrop)return;el.__pvDrop=true;
+  const types=e=>[...((e.dataTransfer&&e.dataTransfer.types)||[])];const has=e=>{const t=types(e);return t.includes('Files')||t.includes('text/plain')||t.includes('text/uri-list');};
+  el.addEventListener('dragover',e=>{if(!has(e))return;e.preventDefault();const ok=canDrop();e.dataTransfer.dropEffect=ok?'copy':'none';el.classList.toggle('cx-drop',ok);});
+  el.addEventListener('dragleave',e=>{if(!el.contains(e.relatedTarget))el.classList.remove('cx-drop');});
+  el.addEventListener('drop',async e=>{if(!has(e))return;e.preventDefault();el.classList.remove('cx-drop');
+    if(!canDrop()){if(view.scr==='chat')U.toast('對方離線，無法傳送');return;}
+    const chat=view.chat;
+    if(!types(e).includes('Files')){const tx=e.dataTransfer.getData('text/plain')||e.dataTransfer.getData('text/uri-list').split(/\r?\n/).filter(x=>x&&!x.startsWith('#'))[0]||'';const inp=root.querySelector('#cx-msg');if(tx&&inp){inp.value=(inp.value?inp.value+' ':'')+tx;inp.focus();}return;}
+    let fs=[];try{fs=await H.dropFiles(e.dataTransfer);}catch(er){U.toast(er.message);return;}
+    if(!fs.length){U.toast('只能拖檔案，資料夾不能傳');return;}sendFiles(chat,fs);});}
+async function init(host,el,o){H=host;root=el;opts=o||{};root.addEventListener('click',onClick);bindDrop(root);
   if(started){render();return;}started=true;
   try{const id=await kvGet('id');if(id){st.uid=id.uid;st.tok=id.tok;}const s=await kvGet('set');if(s)set=Object.assign(set,s);const b=await kvGet('banned');if(b)st.banned=b;
-    const on=await kvGet('online');if(on===false)st.online=false;const l=await kvGet('lists');if(l){st.friends=l.friends||{};Object.values(st.friends).forEach(f=>f.online=false);st.groups=l.groups||{};}}catch(e){}
+    const nk=await kvGet('nick');if(nk)st.nick=nk;const on=await kvGet('online');if(on===false)st.online=false;const l=await kvGet('lists');if(l){st.friends=l.friends||{};Object.values(st.friends).forEach(f=>f.online=false);st.groups=l.groups||{};}}catch(e){}
   render();connect();}
-function mount(el){if(root&&root!==el){root.removeEventListener('click',onClick);}root=el;root.addEventListener('click',onClick);render();}
+function mount(el){if(root&&root!==el){root.removeEventListener('click',onClick);}root=el;root.addEventListener('click',onClick);bindDrop(root);render();}
 window.SPrivate={_raw:(uid,d)=>openPeer(uid).then(p=>sendData(p,d)),init,mount,back,openSettings:()=>{view={scr:'set',tab:view.tab};render();},isActive:anyActive,_st:st};
 })();

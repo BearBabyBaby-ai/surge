@@ -71,6 +71,13 @@ export class Hub extends DurableObject {
   groupsOf(uid) { return this.all('SELECT g.gid,g.name,g.owner FROM gm m JOIN groups_ g ON g.gid=m.gid WHERE m.uid=?', uid).map(g => ({ gid: g.gid, name: g.name, owner: g.owner, members: this.all('SELECT m.uid,u.name FROM gm m JOIN users u ON u.uid=m.uid WHERE m.gid=?', g.gid).map(m => ({ uid: m.uid, name: m.name, online: this.online(m.uid) })) })); }
   peersOf(uid) { const s = new Set(this.all('SELECT b FROM friends WHERE a=?', uid).map(r => r.b)); this.all('SELECT DISTINCT y.uid FROM gm x JOIN gm y ON x.gid=y.gid WHERE x.uid=? AND y.uid<>?', uid, uid).forEach(r => s.add(r.uid)); return [...s]; }
   presence(uid) { const on = this.online(uid); this.peersOf(uid).forEach(p => this.push(p, { t: 'presence', uid, online: on })); }
+  // 暱稱改了就通知好友、同群組的人、等他回覆邀請的人
+  renamed(uid, name) {
+    const to = new Set(this.all('SELECT b FROM friends WHERE a=?', uid).map(r => r.b));
+    this.all('SELECT DISTINCT m2.uid FROM gm m1 JOIN gm m2 ON m1.gid=m2.gid WHERE m1.uid=? AND m2.uid<>?', uid, uid).forEach(r => to.add(r.uid));
+    this.all('SELECT dst FROM reqs WHERE src=?', uid).forEach(r => to.add(r.dst));
+    to.forEach(t => this.push(t, { t: 'rename', uid, name }));
+  }
   authorUid() { const r = this.one("SELECT v FROM kv WHERE k='author'"); return r ? r.v : null; }
 
   async webSocketMessage(ws, raw) {
@@ -85,7 +92,7 @@ export class Hub extends DurableObject {
       if (!u || u.banned) { reply({ t: 'banned', reason: u && u.reason }); return ws.close(4003, 'banned'); }
       switch (m.t) {
         case 'status': { at.hidden = !m.online; ws.serializeAttachment(at); this.presence(me); return reply({ t: 'ok' }); }
-        case 'name': { const n = String(m.name || '').slice(0, 30).trim(); if (n) this.sql.exec('UPDATE users SET name=? WHERE uid=?', n, me); return reply({ t: 'ok' }); }
+        case 'name': { const n = String(m.name || '').slice(0, 12).trim(); if (n) { this.sql.exec('UPDATE users SET name=? WHERE uid=?', n, me); this.renamed(me, n); } return reply({ t: 'ok' }); }
         case 'code': {
           this.sql.exec('DELETE FROM codes WHERE uid=? OR exp<?', me, now());
           let c; do { c = rnd7(); } while (c === this.env.AUTHOR_CODE || this.one('SELECT 1 FROM codes WHERE code=?', c));
@@ -149,13 +156,14 @@ export class Hub extends DurableObject {
     if (!u) {
       let uid; do { uid = rnd7(); } while (this.one('SELECT 1 FROM users WHERE uid=?', uid));
       tok = rndId(16);
-      this.sql.exec('INSERT INTO users(uid,dev,tok,name,created) VALUES(?,?,?,?,?)', uid, dev, await sha(tok), String(m.name || '裝置').slice(0, 30), now());
+      this.sql.exec('INSERT INTO users(uid,dev,tok,name,created) VALUES(?,?,?,?,?)', uid, dev, await sha(tok), String(m.name || '').slice(0, 12).trim() || '未取暱稱', now());
       u = this.one('SELECT * FROM users WHERE dev=?', dev);
     } else if (!tok || (await sha(tok)) !== u.tok) {
       tok = rndId(16); this.sql.exec('UPDATE users SET tok=? WHERE uid=?', await sha(tok), u.uid);
     }
     if (u.banned) { reply({ t: 'banned', reason: u.reason }); return ws.close(4003, 'banned'); }
-    if (m.name && m.name !== u.name) this.sql.exec('UPDATE users SET name=? WHERE uid=?', String(m.name).slice(0, 30), u.uid);
+    const nn = String(m.name || '').slice(0, 12).trim();
+    if (nn && nn !== u.name) { this.sql.exec('UPDATE users SET name=? WHERE uid=?', nn, u.uid); this.renamed(u.uid, nn); }
     ws.serializeAttachment({ uid: u.uid, hidden: m.online === false });
     const reqs = this.all('SELECT r.id, r.src, u.name FROM reqs r JOIN users u ON u.uid=r.src WHERE r.dst=?', u.uid).map(r => ({ id: r.id, from: { uid: r.src, name: r.name } }));
     reply({ t: 'hello', uid: u.uid, tok, friends: this.friendsOf(u.uid), groups: this.groupsOf(u.uid), reqs, authorCode: this.env.AUTHOR_CODE, isAuthor: this.authorUid() === u.uid });

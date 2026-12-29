@@ -931,6 +931,14 @@ async function initPv(){if(pvInit)return;pvInit=true;
   const H={deviceId:async()=>info.id,deviceName:()=>info.name||'電腦',version:info.version||'',saveDirLabel:info.dir||'下載 › Surge',
     readChunk:async(f,off,len)=>{const b=await api.pv_read(f.path,off,len);return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);},
     pickFiles:()=>api.pv_pick(),
+    // 拖進來的檔案：本機檔案直接用原路徑；從瀏覽器、通訊軟體等拖來沒有路徑的圖檔，先存一份到「下載／Surge」再傳
+    dropFiles:async dt=>{const out=[],virt=[];const items=[...(dt.items||[])];
+      [...dt.files].forEach((f,i)=>{const it=items[i],en=it&&it.webkitGetAsEntry&&it.webkitGetAsEntry();if(en&&en.isDirectory)return;let p='';try{p=api.filePath(f);}catch(e){}
+        if(p)out.push({name:f.name,size:f.size,path:p});else if(f.size)virt.push(f);});
+      for(const f of virt){let h=null;const CH=4*1024*1024;
+        for(let off=0;off<f.size;off+=CH){h=await api.pv_save(h,new Uint8Array(await f.slice(off,off+CH).arrayBuffer()),off===0,f.name||'圖片.png');}
+        const p=await api.pv_close(h);if(p)out.push({name:p.split(/[\\/]/).pop(),size:f.size,path:p});}
+      return out;},
     saveWrite:(h,buf,first,name)=>api.pv_save(h,new Uint8Array(buf),first,name),
     saveClose:h=>api.pv_close(h),
     fileUrl:furl,thumbUrl:p=>'surge://thumb/?path='+encodeURIComponent(p),

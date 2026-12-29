@@ -50,4 +50,6 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    自動防護（廣告、辱罵、色情、股票、投資、詐騙）作者規定「有出現就封鎖」：任何一個字眼出現就踢出並停用對方整台裝置的私密功能（不是整個 Surge），沒有解除鈕。
    需要解除時用 worker secret ADMIN_KEY 呼叫 /admin/unban（沒設就不能用）。
    同一次選取的多個檔案合成一則相簿泡泡（全部接收／挑選／拒絕）；聊天室右上「相簿／檔案」依日期分組，可多選複製、搬移。
+   暱稱（電腦 1.0.35、手機 1.0.19 起）：第一次進私密要先取暱稱（最多 12 字，不能用防護字眼），好友、群組、邀請都只顯示暱稱，不送裝置名稱；設定可改，改了配對站即時通知好友。
+   電腦端可把檔案、圖片直接拖進聊天室傳送（一次多個＝同一批），沒有路徑的圖檔（從瀏覽器等拖來）先存一份到 下載/Surge 再傳；拖文字或網址放進輸入框。
    私密連接中投影停用。手機橋接 pvDevice／pvSave／pvClose／pvRemove／pvMail，電腦 pv:* 在 desktop/main.js、desktop/lib/private.js。

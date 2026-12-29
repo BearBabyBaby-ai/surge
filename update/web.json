@@ -1,14 +1,14 @@
 {
  "desktop": {
   "native": 11,
-  "version": "1.0.34",
+  "version": "1.0.35",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "654001f9d5948a0ab8c0f9d2d44edebcb4a25959f138eaff4d6ab728c7f45982",
-   "renderer/desktop.js": "6a3ddb3b97506b4763da14ff3dface16757feee80c0ad2619dbffe3fbe55c6d3",
+   "renderer/desktop.js": "5ef56869213e681b02d5930335244d97532ed722cc7e8f805c0fcd6b2d58856b",
    "renderer/index.html": "2fd0fd6feaf09c87888d090f29e31ab3636129600be6a18b2443f1d3ccd06993",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
@@ -133,8 +133,8 @@
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
-   "shared/private.css": "97726de59292806f29805adcc8bd5f98e7807046e0c3bef7414f818bb9c460ff",
-   "shared/private.js": "4717b3f6c91d8842d830039722236bea2b5dabced14106a726948b866858b96e",
+   "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
+   "shared/private.js": "0296cb6e3fe182f7b6d37b473e6a48bd215b50d7b927df632a0acf5b759ac9e9",
    "shared/surge.css": "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
    "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
@@ -147,7 +147,7 @@
  },
  "phone": {
   "native": 3,
-  "version": "1.0.18",
+  "version": "1.0.19",
   "files": {
    "www/index.html": [
     "6a459410378b1b9adb2c568db05efe73f7e85fe5b0ff9b115b27be77e356f99b",
@@ -650,11 +650,11 @@
     "shared/assets/www/private-mod.js"
    ],
    "www/private.css": [
-    "97726de59292806f29805adcc8bd5f98e7807046e0c3bef7414f818bb9c460ff",
+    "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
     "shared/assets/www/private.css"
    ],
    "www/private.js": [
-    "4717b3f6c91d8842d830039722236bea2b5dabced14106a726948b866858b96e",
+    "0296cb6e3fe182f7b6d37b473e6a48bd215b50d7b927df632a0acf5b759ac9e9",
     "shared/assets/www/private.js"
    ],
    "www/surge.css": [

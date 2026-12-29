@@ -78,3 +78,4 @@
 .cx-x{position:absolute;inset:0;background:rgba(255,255,255,.6);color:var(--r-t);font-style:normal;font-size:28px;display:flex;align-items:center;justify-content:center}
 .cx-pth{width:40px;height:40px;border-radius:8px;object-fit:cover;flex-shrink:0}
 .cx-alb{background:var(--c-l)}
+.cx-drop .cx-chat,.cx-drop .cx-msgs{outline:3px dashed var(--teal);outline-offset:-6px;border-radius:18px}
