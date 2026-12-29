@@ -1,0 +1,80 @@
+/* Surge 私密（手機、電腦共用） */
+.cx .cx-code,.cx-code{font-size:38px;letter-spacing:.16em;color:var(--p-t);text-align:center;font-variant-numeric:tabular-nums}
+.cx-row{display:flex;gap:8px;align-items:center}
+.cx-in{flex:1;min-width:0;height:44px;border-radius:999px;border:1.5px solid rgba(90,150,170,.35);background:#fff;padding:0 16px;font-size:18px;letter-spacing:.12em;color:var(--ink);font-family:inherit;outline:none}
+.cx-in:focus{border-color:var(--teal)}
+.cx-in:disabled{background:rgba(255,255,255,.7);color:var(--mut)}
+.cx-f{display:flex;align-items:center;gap:10px;border-radius:16px;padding:8px 10px;background:rgba(255,255,255,.8);cursor:pointer;flex-shrink:0}
+.cx-av{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;flex-shrink:0}
+.cx-f .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.cx-f .tx span:first-child{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-f .tx span:last-child{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:4px}
+.cx-st{font-size:12px;white-space:nowrap;color:var(--mut)}
+.cx-ont{color:var(--g-t)}.cx-redt{color:var(--r-t)}
+.cx-red{color:var(--r-t)}
+.cx-top{display:flex;align-items:center;gap:8px;border-radius:20px;padding:8px 10px;flex-shrink:0}
+.cx-ib{width:36px;height:36px;border:0;background:transparent;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}
+.cx-sw{width:52px;height:30px;border-radius:999px;background:#c9d1d6;position:relative;flex-shrink:0;border:0;cursor:pointer;padding:0}
+.cx-sw:after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.cx-sw.on{background:var(--teal)}.cx-sw.on:after{left:25px}
+.cx-set .cx-sw{width:46px;height:26px}.cx-set .cx-sw:after{width:20px;height:20px}.cx-set .cx-sw.on:after{left:23px}
+.cx-msgs{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.cx-time{align-self:center;font-size:11px;color:var(--mut);background:rgba(255,255,255,.7);border-radius:999px;padding:1px 10px}
+.cx-b{max-width:76%;border-radius:18px;padding:8px 12px;font-size:14px;line-height:1.5;box-shadow:0 3px 10px rgba(120,95,60,.08);word-break:break-word;flex-shrink:0}
+.cx-b.me{align-self:flex-end;background:var(--g-p);color:var(--g-t);border-bottom-right-radius:6px}
+.cx-b.you{align-self:flex-start;background:#fff;border-bottom-left-radius:6px}
+.cx-b[data-img]{padding:6px}
+.cx-b small{display:block;font-size:10px;color:var(--mut);text-align:right;margin-top:2px}
+.cx-who{display:block;font-size:11px;color:var(--p-t);margin-bottom:2px}
+.cx-img{width:170px;max-height:220px;border-radius:12px;object-fit:cover;display:block;background:var(--c-l);cursor:pointer}
+.cx-file{display:flex;align-items:center;gap:8px;min-width:200px;cursor:default}
+.cx-file[data-open]{cursor:pointer}
+.cx-file .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.cx-file .tx span:first-child{font-size:13px}
+.cx-file .tx span:last-child{font-size:11px;color:var(--mut);white-space:nowrap}
+.cx-pinfo{font-size:11px;color:var(--mut);margin-top:6px;white-space:nowrap}
+.cx-bar{height:6px;border-radius:999px;background:rgba(0,0,0,.08);overflow:hidden;margin-top:4px}
+.cx-bar i{display:block;height:100%;background:var(--teal);border-radius:999px;transition:width .2s}
+.cx-ask{align-self:flex-start;max-width:86%;border-radius:18px;padding:10px 12px;background:var(--y-l);border:1.5px solid #fff;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.cx-ask.cx-wide{max-width:100%;align-self:stretch}
+.cx-ask .cx-row .btn{height:36px;flex:1}
+.cx-kick{align-self:center;background:var(--r-l);max-width:92%;text-align:center}
+.cx-fail{align-self:flex-end;font-size:12px;color:var(--r-t);background:var(--r-l);border-radius:999px;padding:2px 10px;flex-shrink:0}
+.cx-bar2{display:flex;align-items:center;gap:6px;border-radius:999px;padding:6px;flex-shrink:0}
+.cx-bar2 .cx-in{height:40px;font-size:14px;letter-spacing:0}
+.cx-rb{width:40px;height:40px;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}
+.cx-rb:disabled{opacity:.5;cursor:default}
+.cx-set{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:16px;padding:12px 14px;background:rgba(255,255,255,.8);font-size:15px;flex-shrink:0}
+.cx-set>span:last-child{color:var(--ink2);font-size:14px}
+.cx-st-row{padding:10px 14px}
+.cx-gear{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(120,95,60,.12);flex-shrink:0;cursor:pointer}
+.cx-acode{font-size:18px;letter-spacing:.1em;color:var(--p-t)}
+.cx-pick{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;margin:10px 0}
+.cx-pick input{width:18px;height:18px;accent-color:var(--teal)}
+.cx .card{flex-shrink:0}
+.cx .seg{flex-shrink:0}
+/* 共用版面（電腦端沒有手機的 phone.css，這裡自帶） */
+.page.cx{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px}
+.page.cx.fixed{overflow:hidden}
+.cx .ttl{display:flex;justify-content:space-between;align-items:center;font-size:16px;gap:8px}
+.cx .note{font-size:12px;color:var(--mut);line-height:1.5}
+.cx .seg{display:flex;gap:4px;background:rgba(255,255,255,.7);border-radius:999px;padding:3px;align-self:flex-start}
+.cx .seg button{border:0;background:transparent;border-radius:999px;padding:3px 14px;font-size:14px;color:var(--ink2);white-space:nowrap;cursor:pointer;font-family:inherit}
+.cx .seg button.on{background:var(--teal);color:#fff}
+.cx .perm{border-radius:26px;padding:18px;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+.cx .perm p{margin:0;font-size:14px;color:var(--ink2);line-height:1.6}
+.cx .banner{border-radius:18px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;background:var(--y-l);border:1.5px solid #fff;flex-shrink:0}
+.cx-st-row .seg{margin-left:auto}
+.cx-batch{max-width:86%}
+.cx-bhead{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink2);margin-bottom:6px}
+.cx-grid{display:grid;grid-template-columns:repeat(3,76px);gap:4px}
+.cx-grid.c1{grid-template-columns:repeat(1,160px)}.cx-grid.c2{grid-template-columns:repeat(2,100px)}
+.cx-cell{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#f3efe6;display:flex;align-items:center;justify-content:center;cursor:default}
+.cx-cell[data-open]{cursor:pointer}
+.cx-cell img{width:100%;height:100%;object-fit:cover;display:block}
+.cx-fcell{flex-direction:column;gap:2px;padding:4px}.cx-fcell em{font-style:normal;font-size:10px;color:var(--ink2);max-width:100%}
+.cx-more{position:absolute;inset:0;background:rgba(40,40,40,.45);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center}
+.cx-x{position:absolute;inset:0;background:rgba(255,255,255,.6);color:var(--r-t);font-style:normal;font-size:28px;display:flex;align-items:center;justify-content:center}
+.cx-pth{width:40px;height:40px;border-radius:8px;object-fit:cover;flex-shrink:0}
+.cx-alb{background:var(--c-l)}

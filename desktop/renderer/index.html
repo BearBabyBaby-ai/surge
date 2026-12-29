@@ -2,10 +2,11 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' surge:; img-src 'self' surge: data: blob: http://127.0.0.1:* http://*; style-src 'self' surge: 'unsafe-inline'; font-src surge:; script-src 'self' surge:; connect-src 'self' surge:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' surge:; img-src 'self' surge: data: blob: http://127.0.0.1:* http://*; style-src 'self' surge: 'unsafe-inline'; font-src surge:; script-src 'self' surge:; connect-src 'self' surge: wss://surge-private.bearbaby2025.workers.dev">
 <title>Surge</title>
 <link rel="stylesheet" href="shared/fonts/huninn.css">
 <link rel="stylesheet" href="shared/surge.css">
+<link rel="stylesheet" href="shared/private.css">
 <link rel="stylesheet" href="desktop.css">
 </head>
 <body>
@@ -27,6 +28,7 @@
       <button data-p="opt">優化</button>
       <button data-p="bm">書籤檢查</button>
       <button data-p="app">應用程式移除</button>
+      <button data-p="pv">私密</button>
     </nav>
     <div class="status" id="status"></div>
   </header>
@@ -37,6 +39,7 @@
     <section class="pg" id="pg-opt"></section>
     <section class="pg" id="pg-bm"></section>
     <section class="pg" id="pg-app"></section>
+    <section class="pg" id="pg-pv"></section>
   </main>
   <div class="xfer glass hidden" id="xfer"><span class="pill k-g" id="xfer-dir"></span><span class="xn ell" id="xfer-name"></span><span class="xb"><span id="xfer-bar"></span></span><span class="xp" id="xfer-pct"></span><span class="xr" id="xfer-rate"></span></div>
 </div>
@@ -44,6 +47,9 @@
 <script src="shared/explorer.js"></script>
 <script src="shared/gdrive.js"></script>
 <script src="shared/treemap.js"></script>
+<script src="shared/vendor/qrcode.js"></script>
+<script src="shared/private-mod.js"></script>
+<script src="shared/private.js"></script>
 <script src="mirror.js"></script>
 <script src="desktop.js"></script>
 </body>

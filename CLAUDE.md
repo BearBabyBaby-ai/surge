@@ -16,6 +16,8 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
 4. 兩端互讀規格相同：手機 8686、電腦 8688、搜尋 UDP 8689；每次開啟產生 6 位數配對碼，只放記憶體，不寫進任何地方。
 5. 不在手機或電腦存使用者資料（檢視、排序偏好也只放記憶體）。唯一例外是 Google 雲端硬碟登入狀態（使用者同意）：
    電腦版加密存在 userData/gdrive.bin（Electron safeStorage），手機版由 Android 的 Google 服務保管，Surge 不另外存。
+   第二個例外是「私密」的聊天與檔案紀錄（使用者 2026/12/29 同意）：存在各自裝置的 IndexedDB（surge-private），收到的檔案存 下載/Surge；
+   設定可選「斷線後刪除」或「清除全部紀錄」。配對站不存任何對話或檔案。
 10. Google 雲端硬碟（使用者用自己的 Google 帳號登入，只讀寫他自己的雲端硬碟，不預設任何資料夾，上傳時自己選）：
    Google Cloud 專案 bearbaby-2026，同意畫面已發布（外部）。電腦版用「Surge 電腦版」桌面用戶端（desktop/lib/gdrive.js，PKCE＋本機回呼）；
    手機版用「Surge 手機版」Android 用戶端（套件名稱＋簽章 SHA-1 DD:1A:05:FA:A2:A2:25:67:11:6C:F4:64:4D:68:61:81:61:86:0A:AD，GDrive.java）。
@@ -40,3 +42,12 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    用 /S --updated 安裝到原位置（立即安裝加 --force-run 裝完重開）；手機端下載到 App 暫存資料夾，跳出 Android 安裝畫面（使用者要按「安裝」，第一次要允許 Surge 安裝應用程式）。
    每次把簽章好的安裝檔放進 download 後，一定要執行 node scripts/installer-manifest.js 產生 update/installer.json 一起推上去，
    否則使用者收不到新版。手機 APK 交付時 build.gradle 的 versionName 要跟檔名版本一樣（versionCode 由它對應）。
+13. 私密（2026/12/29 起，電腦 1.0.34、手機 1.0.18）：手機、電腦 Surge 互通聊天與傳檔。
+   畫面與邏輯 shared/assets/www/private.js、private.css；自動防護 private-mod.js（只用本機關鍵字與 vendor/nsfw 圖片模型，不連 AI）。
+   配對站 server/（Cloudflare Worker + Durable Object，wss://surge-private.bearbaby2025.workers.dev/ws），推 server/ 會由 .github/workflows/server.yml 自動部署並檢查，
+   用 GitHub secret CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID。配對站只記好友、群組、邀請、停用名單（裝置識別碼雜湊），訊息只轉送不留存。
+   私密碼 7 位數一次有效 10 分鐘；作者私密碼固定 1314520，要用作者綁定碼綁到作者裝置（綁定碼只給作者，不放程式庫，wrangler.toml 只放雜湊）。
+   自動防護（廣告、辱罵、色情、股票、投資、詐騙）作者規定「有出現就封鎖」：任何一個字眼出現就踢出並停用對方整台裝置的私密功能（不是整個 Surge），沒有解除鈕。
+   需要解除時用 worker secret ADMIN_KEY 呼叫 /admin/unban（沒設就不能用）。
+   同一次選取的多個檔案合成一則相簿泡泡（全部接收／挑選／拒絕）；聊天室右上「相簿／檔案」依日期分組，可多選複製、搬移。
+   私密連接中投影停用。手機橋接 pvDevice／pvSave／pvClose／pvRemove／pvMail，電腦 pv:* 在 desktop/main.js、desktop/lib/private.js。

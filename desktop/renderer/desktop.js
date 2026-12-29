@@ -27,7 +27,7 @@ const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:n
 
 // ---------- 分頁 ----------
 function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pg').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
-  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps();}
+  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps(); if(p==='pv')initPv();}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
 
 // ---------- 來源 ----------
@@ -607,6 +607,7 @@ function renderLinked(pg){
   renderShare();
 }
 async function startMirror(){
+  if(window.__pvActive){const ph=$('#mph');if(ph)ph.innerHTML='私密連接中，投影功能已停用<br><span class="note">在私密頁按斷線後就能投影</span>';return;}
   const cv=$('#mcv'); if(!cv)return;
   if(!('VideoDecoder' in window)){$('#mph').textContent='這台電腦無法解碼手機畫面';return;}
   mirror=new SMirror(cv,(w,h)=>{const ph=$('#mph');if(ph)ph.remove();cv.style.display='block';$('#frame').classList.add('live');fitCanvas();});
@@ -904,6 +905,39 @@ async function bmApply(changes,title,msg,noDanger){
 let apInit=false,APPS=[],apQ='',apSort='name',apType='all',apFlow=null,apLog=[];const APIC={};
 const AP_K={dir:'o',lnk:'y',reg:'p',uninst:'r',task:'c'},AP_T={dir:'資料夾',lnk:'捷徑',reg:'登錄',uninst:'解除安裝項目',task:'排程工作'};
 const apSleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---------- 私密（手機、電腦互通：好友、聊天、傳檔案） ----------
+let pvInit=false;
+async // 私密：聊天室的「相簿／檔案」，用檔案總管清單顯示（依日期分組，可多選複製、搬移到其他資料夾）
+function pvAlbum(t,sub,list){
+  const pg=$('#pg-pv');const w=U.el('<div class="pv-album"><div class="pv-ahead"><button class="btn out" data-a="x">‹ 回聊天</button><span class="ell">'+U.esc(t)+'｜'+U.esc(sub)+'</span></div><div class="pv-aex"></div></div>');
+  pg.appendChild(w);list.forEach(e=>{e.loc=X.parentOf(e.path,'',SEP);});
+  const base=localSource();const drop=ps=>{const g=new Set(ps);list=list.filter(e=>!g.has(e.path));};
+  const ex=new X.Explorer(w.querySelector('.pv-aex'),{source:Object.assign({},base,{root:'',search:null,searchHint:'',
+    list:async()=>list,parent:()=>null,crumbs:()=>[{label:t+' '+U.num(list.length)+' 個',path:''}],
+    can:{mkdir:false,copy:true,move:true,rename:false,delete:true},canDrop:()=>false,dragMove:false,
+    destSource:base,destStart:()=>'',delete:async ps=>{await base.delete(ps);drop(ps);},move:async(ps,d,m)=>{await base.move(ps,d,m);drop(ps);},actions:[]}),
+    path:'',desktop:true,prefsKey:'pv-album',defaultView:'md'});
+  ex.pref.sort='mtime';ex.pref.dir=-1;ex.svLabels();ex.render();
+  const close=()=>{document.removeEventListener('mouseup',side,true);ex.destroy();w.remove();};
+  const side=e=>{if(e.button===3&&document.body.contains(w)){e.preventDefault();e.stopPropagation();close();}};
+  document.addEventListener('mouseup',side,true);
+  w.querySelector('[data-a="x"]').onclick=close;
+}
+async function initPv(){if(pvInit)return;pvInit=true;
+  const pg=$('#pg-pv');pg.innerHTML='<div class="pv-wrap glass"><div id="pv-root" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div>';
+  let info={};try{info=await api.pv_device();}catch(e){}
+  const furl=p=>'surge://lfile/?path='+encodeURIComponent(p);
+  const H={deviceId:async()=>info.id,deviceName:()=>info.name||'電腦',version:info.version||'',saveDirLabel:info.dir||'下載 › Surge',
+    readChunk:async(f,off,len)=>{const b=await api.pv_read(f.path,off,len);return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);},
+    pickFiles:()=>api.pv_pick(),
+    saveWrite:(h,buf,first,name)=>api.pv_save(h,new Uint8Array(buf),first,name),
+    saveClose:h=>api.pv_close(h),
+    fileUrl:furl,thumbUrl:p=>'surge://thumb/?path='+encodeURIComponent(p),
+    removeFile:p=>api.pv_remove(p),openFile:p=>api.pv_open(p),mail:u=>api.pv_mail(u),
+    setActive:on=>{window.__pvActive=on;if(on&&mirrorOn){mirrorOn=false;api.pv_active(true);}},
+    openAlbum:(t,sub,list)=>pvAlbum(t,sub,list)};
+  SPrivate.init(H,$('#pv-root'),{gear:true,base:'shared/'});}
 function initApps(){
   apInit=true;const pg=$('#pg-app');
   pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0">'+

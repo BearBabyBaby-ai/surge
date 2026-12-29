@@ -170,6 +170,11 @@ public class Bridge {
             case "pcRequest": return pcRequest(a.getString("url"), a.optString("method", "GET"), a.optString("body", null), a.optString("code"));
             case "pcDownload": return pcDownload(a.getString("url"), a.getString("name"), a.optString("code"), a.optString("dir"));
             case "pcUpload": return pcUpload(a.getString("url"), a.getString("path"), a.optString("code"));
+            case "pvDevice": return pvDevice();
+            case "pvSave": return pvSave(a.optString("h"), a.getString("b64"), a.optBoolean("first"), a.optString("name"));
+            case "pvClose": return pvClose(a.getString("h"));
+            case "pvRemove": { File f = new File(a.getString("path")); if (f.getAbsolutePath().startsWith(pvDir().getAbsolutePath())) f.delete(); return true; }
+            case "pvMail": { String u = a.getString("url"); if (!u.startsWith("mailto:")) throw new Exception("只能開啟信件"); act.startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
             case "gdStatus": return gd.status();
             case "gdLogin": return gd.login();
             case "gdLogout": gd.logout(); return true;
@@ -833,5 +838,37 @@ public class Bridge {
         if (st == 401) throw new Exception("配對碼不對");
         if (st >= 400) throw new Exception("上傳失敗 " + st);
         return true;
+    }
+
+    // ---------- 私密：裝置識別碼、收到的檔案寫進 Download/Surge ----------
+    private final Map<String, Object[]> pvOpen = new HashMap<>();
+    private File pvDir() { File d = new File(Environment.getExternalStorageDirectory(), "Download/Surge"); d.mkdirs(); return d; }
+    private Object pvDevice() throws Exception {
+        JSONObject o = new JSONObject();
+        String id = Settings.Secure.getString(act.getContentResolver(), Settings.Secure.ANDROID_ID);
+        o.put("id", "and-" + (id == null ? "" : id));
+        o.put("name", Build.MANUFACTURER + " " + Build.MODEL);
+        try { o.put("version", act.getPackageManager().getPackageInfo(act.getPackageName(), 0).versionName); } catch (Exception e) { o.put("version", ""); }
+        return o;
+    }
+    private synchronized Object pvSave(String h, String b64, boolean first, String name) throws Exception {
+        if (first || h == null || h.isEmpty() || !pvOpen.containsKey(h)) {
+            String n = (name == null || name.isEmpty() ? "檔案" : name).replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (n.length() > 180) n = n.substring(0, 180);
+            File d = pvDir(); File f = new File(d, n);
+            int dot = n.lastIndexOf('.'); String base = dot > 0 ? n.substring(0, dot) : n, ext = dot > 0 ? n.substring(dot) : "";
+            for (int i = 1; f.exists(); i++) f = new File(d, base + " (" + i + ")" + ext);
+            h = "h" + System.nanoTime();
+            pvOpen.put(h, new Object[]{f, new FileOutputStream(f)});
+        }
+        ((FileOutputStream) pvOpen.get(h)[1]).write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
+        return h;
+    }
+    private synchronized Object pvClose(String h) throws Exception {
+        Object[] o = pvOpen.remove(h); if (o == null) return JSONObject.NULL;
+        ((FileOutputStream) o[1]).close();
+        File f = (File) o[0];
+        android.media.MediaScannerConnection.scanFile(act, new String[]{f.getAbsolutePath()}, null, null);
+        return f.getAbsolutePath();
     }
 }

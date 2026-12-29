@@ -44,8 +44,9 @@ function pop(){if(stack.length<2)return false;const s=stack.pop();if(s.destroy)s
 function setSub(scr,s){scr.sub=s;if(stack[stack.length-1]===scr)setHead(scr.title,s);}
 function switchTab(t){tab=t;while(stack.length){const s=stack.pop();if(s.destroy)s.destroy();s.el.remove();}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  push(t==='opt'?optScreen():filesScreen());}
-document.querySelectorAll('#nav button').forEach(b=>{b.querySelector('.ni').innerHTML=U.ic(b.dataset.tab==='opt'?'bolt':'fold','currentColor',20);b.addEventListener('click',()=>switchTab(b.dataset.tab));});
+  push(t==='opt'?optScreen():t==='files'?filesScreen():pvScreen());
+  $('#pv-gear').classList.toggle('hidden',t!=='pv');}
+document.querySelectorAll('#nav button').forEach(b=>{b.querySelector('.ni').innerHTML=U.ic(b.dataset.tab==='opt'?'bolt':b.dataset.tab==='pv'?'wifi':'fold','currentColor',20);b.addEventListener('click',()=>switchTab(b.dataset.tab));});
 window.surgeBack=function(){if(U.closeTop())return true;const top=stack[stack.length-1];if(top&&top.back&&top.back())return true;if(pop())return true;if(pickMode)return false;if(tab!=='opt'){switchTab('opt');return true;}return false;};
 on('resume',()=>{const top=stack[stack.length-1];if(top&&top.resume)top.resume();});
 
@@ -393,7 +394,7 @@ function pcPanel(area){
     info.innerHTML=i.on?'<span class="note" style="text-align:center">在電腦的 Surge 輸入這組配對碼</span><div class="code">'+i.code+'</div><span class="note" style="text-align:center">同網路：'+(i.ip||'未連上 Wi-Fi')+(i.ip?':'+i.port:'')+'｜USB 連接也要開啟</span>':'<span class="note">開啟後電腦可以讀取、整理這支手機的檔案，關掉就停止。</span>';
   }
   call('serverInfo').then(showSv);
-  tg.onclick=async()=>{const i=await call('serverInfo');await call(i.on?'serverStop':'serverStart');showSv(await call('serverInfo'));};
+  tg.onclick=async()=>{if(pvActive&&!(await call('serverInfo')).on){U.toast('私密連接中，投影功能已停用；在私密頁斷線後才能開啟');return;}const i=await call('serverInfo');await call(i.on?'serverStop':'serverStart');showSv(await call('serverInfo'));};
   const list=area.querySelector('#pc-list');
   async function find(){
     list.innerHTML='<div class="ex-empty" style="padding:10px">搜尋中…</div>';
@@ -502,6 +503,40 @@ async function quickShot(ex){
   if(ex){ex.refresh();return;}
   openExplorer('快速拍照記錄','',recordsSource(),{prefsKey:'records',view:'content'});
 }
+
+
+// ---------- 私密（手機、電腦互通：好友、聊天、傳檔案） ----------
+let pvActive=false,pvHost=null;
+const pvGear=$('#pv-gear');
+function pvMakeHost(info){
+  const furl=p=>'https://'+location.host+'/file?path='+enc(p);
+  const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s);};
+  return {deviceId:async()=>info.id,deviceName:()=>info.name||'手機',version:info.version||'',saveDirLabel:'Download › Surge',
+    readChunk:async(f,off,len)=>{const r=await fetch(furl(f.path),{headers:{Range:'bytes='+off+'-'+(off+len-1)}});const b=await r.arrayBuffer();return b.byteLength>len?b.slice(off,off+len):b;},
+    pickFiles:()=>new Promise(res=>{let done=false;
+      const src=phoneSource(ROOT,'選擇要傳送的檔案',{actions:[{label:'傳送',pri:true,need:'file',run:sel=>{done=true;pop();res(sel.filter(e=>!e.dir).map(e=>({name:e.name,size:e.size,path:e.path})));}}]});
+      const scr=explorerScreen('選擇要傳送的檔案','',src,{multi:true});const od=scr.destroy;scr.destroy=()=>{if(od)od();if(!done)res([]);};push(scr);}),
+    saveWrite:(h,buf,first,name)=>call('pvSave',{h:h||'',b64:b64(buf),first:!!first,name}),
+    saveClose:h=>call('pvClose',{h}),
+    fileUrl:furl,thumbUrl:p=>'https://'+location.host+'/thumb?path='+enc(p),
+    removeFile:p=>call('pvRemove',{path:p}).catch(()=>{}),openFile:p=>call('open',{path:p}).catch(er=>U.toast(er.message)),
+    mail:u=>call('pvMail',{url:u}).catch(er=>U.toast(er.message)),
+    setActive:on=>{pvActive=on;if(on)call('serverInfo').then(i=>{if(i.on)call('serverStop');}).catch(()=>{});},
+    openAlbum:(t,sub,list)=>{list.forEach(e=>{e.loc=e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存');});
+      const src=listSource(t+' '+U.num(list.length)+' 個',async()=>list,{can:{rename:false}});
+      src.delete=async ps=>{await phoneSource(ROOT).delete(ps);const g=new Set(ps);list=list.filter(e=>!g.has(e.path));};
+      src.move=async(ps,d,m)=>{await phoneSource(ROOT).move(ps,d,m);const g=new Set(ps);list=list.filter(e=>!g.has(e.path));};
+      openExplorer(t,sub,src,{prefsKey:'pv-album',view:'md',after:ex=>{ex.pref.sort='mtime';ex.pref.dir=-1;ex.svLabels();ex.render();}});}};
+}
+function pvScreen(){
+  return {title:'Surge',sub:'私密',
+    mount:async(el)=>{el.innerHTML='<div style="flex:1;min-height:0;display:flex;flex-direction:column"></div>';
+      if(!pvHost){let info={};try{info=await call('pvDevice');}catch(e){}pvHost=pvMakeHost(info);}
+      SPrivate.init(pvHost,el.firstChild,{gear:false,base:''});},
+    back:()=>SPrivate.back()};
+}
+pvGear.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5f3dc4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>';
+pvGear.addEventListener('click',()=>{if(tab==='pv'){while(stack.length>1)pop();SPrivate.openSettings();}});
 
 // ---------- 啟動 ----------
 let pickMode=false;

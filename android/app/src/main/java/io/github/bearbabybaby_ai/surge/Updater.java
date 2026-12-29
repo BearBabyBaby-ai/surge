@@ -26,7 +26,7 @@ import java.util.List;
  */
 final class Updater {
     /** 底層編號：Java 程式有改就要加一，並同步改 update/web.json 的 phone.native */
-    static final int NATIVE = 2;
+    static final int NATIVE = 3;
     private static final String RAW = "https://raw.githubusercontent.com/BearBabyBaby-ai/surge/main/";
     private static JSONObject state = null;
     private static File dir;

@@ -2,10 +2,13 @@
 #main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .page{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px}
 .page.fixed{overflow:hidden;padding-bottom:0}
-#nav{flex-shrink:0;margin:8px 16px 12px;height:56px;padding:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-radius:999px}
+#nav{flex-shrink:0;margin:8px 16px 12px;height:56px;padding:6px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-radius:999px}
 #nav button{border:0;background:transparent;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);font-size:15px;white-space:nowrap}
 #nav button.on[data-tab="opt"]{background:var(--o-p);color:var(--o-t)}
 #nav button.on[data-tab="files"]{background:var(--c-p);color:var(--c-t)}
+#nav button.on[data-tab="pv"]{background:var(--p-p);color:var(--p-t)}
+#nav button{gap:6px}
+.hdr .cx-gear{margin-left:8px}
 .rings{border-radius:26px;padding:14px 10px;display:flex}
 .ring{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:default}
 .ring .rv{position:relative;width:96px;height:96px}

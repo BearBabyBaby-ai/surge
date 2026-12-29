@@ -6,6 +6,7 @@
 <title>Surge</title>
 <link rel="stylesheet" href="fonts/huninn.css">
 <link rel="stylesheet" href="surge.css">
+<link rel="stylesheet" href="private.css">
 <link rel="stylesheet" href="phone.css">
 </head>
 <body>
@@ -17,17 +18,21 @@
 <img class="deco" src="img/coral.png" alt="" aria-hidden="true" style="left:-18px;bottom:60px;width:90px;opacity:.55">
 <img class="deco" src="img/heart_beads.png" alt="" aria-hidden="true" style="right:-40px;top:2px;width:150px;opacity:.45">
 <div id="app">
-  <header class="hdr"><img class="logo" src="img/logo.png" alt="Surge"><h1 id="title">Surge</h1><span class="sub" id="sub"></span></header>
+  <header class="hdr"><img class="logo" src="img/logo.png" alt="Surge"><h1 id="title">Surge</h1><span class="sub" id="sub"></span><button class="cx-gear hidden" id="pv-gear" aria-label="設定"></button></header>
   <main id="main"></main>
   <nav id="nav" class="glass">
     <button data-tab="opt"><span class="ni"></span>優化</button>
     <button data-tab="files"><span class="ni"></span>檔案管理</button>
+    <button data-tab="pv"><span class="ni"></span>私密</button>
   </nav>
 </div>
 <script src="ui.js"></script>
 <script src="explorer.js"></script>
 <script src="gdrive.js"></script>
 <script src="treemap.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="private-mod.js"></script>
+<script src="private.js"></script>
 <script src="phone.js"></script>
 </body>
 </html>

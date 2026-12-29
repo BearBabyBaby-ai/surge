@@ -1,0 +1,2 @@
+qrcode.js — qrcode-generator 1.4.4, Copyright (c) 2009 Kazuhiko Arase, MIT License
+nsfw/nsfwjs.min.js、model.min.js、group1-shard1of1.min.js — NSFWJS 4.4.0, Copyright (c) Infinite Red, MIT License；內含 TensorFlow.js（Apache License 2.0）

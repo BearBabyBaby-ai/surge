@@ -12,6 +12,7 @@ const G = require('./lib/gdrive');
 const U = require('./lib/updater');
 const BM = require('./lib/bookmarks');
 const AP = require('./lib/apps');
+const PV = require('./lib/private');
 // 底層編號：main.js、lib、preload 有改就要加一（舊安裝檔就不會套用新畫面檔，要重下安裝檔）
 const NATIVE = (() => { try { return require('./package.json').surgeNative || 1; } catch (e) { return 1; } })();
 
@@ -38,6 +39,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   U.init(app, path.join(__dirname, 'renderer'), sharedDir());
+  PV.init(app, dialog);
   A.init(process.resourcesPath, __dirname);
   G.init(app, shell, safeStorage, d => { if (win) win.webContents.send('xfer:progress', d); });
   protocol.handle('surge', async req => {
@@ -48,6 +50,9 @@ app.whenReady().then(() => {
         if (img.isEmpty()) return new Response('', { status: 404 });
         return new Response(img.toJPEG(82), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=600' } });
       } catch (e) { return new Response('', { status: 404 }); }
+    }
+    if (u.host === 'lfile') { // 私密：傳送、收到的圖片檢查與顯示
+      try { const p = u.searchParams.get('path'); return new Response(fs.readFileSync(p), { headers: { 'Content-Type': mimeOf(p) } }); } catch (e) { return new Response('', { status: 404 }); }
     }
     if (u.host === 'app') {
       let p = decodeURIComponent(u.pathname).replace(/^\/+/, '');
@@ -130,6 +135,16 @@ h('gd:probe', (who, id, size) => G.probe(who, id, size));
 BM.initKey(path.join(app.getPath('userData'), 'safebrowsing-key.bin'), safeStorage);
 // 應用程式移除
 AP.init({ trash: p => shell.trashItem(p), backupDir: path.join(app.getPath('userData'), 'app-removal-backups'), selfDir: app.isPackaged ? path.dirname(process.execPath) : '' });
+// ---------- 私密 ----------
+h('pv:device', async () => ({ id: await PV.deviceId(), name: PV.deviceName(), version: app.getVersion(), dir: PV.saveDirLabel() }));
+h('pv:read', (p, off, len) => PV.read(p, off, len));
+h('pv:save', (hd, buf, first, name) => PV.save(hd, buf, first, name));
+h('pv:close', hd => PV.close(hd));
+h('pv:pick', () => PV.pick(win));
+h('pv:open', p => shell.openPath(p));
+h('pv:remove', p => PV.remove(p));
+h('pv:mail', u => { if (String(u).startsWith('mailto:')) shell.openExternal(u); return true; });
+h('pv:active', async on => { if (on) await A.stopMirror(); return true; });
 h('app:list', () => AP.list());
 h('app:uninstall', (id) => AP.uninstall(id));
 h('app:exists', (id) => AP.exists(id));
