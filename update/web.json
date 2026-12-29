@@ -1,15 +1,15 @@
 {
  "desktop": {
-  "native": 10,
-  "version": "1.0.33",
+  "native": 11,
+  "version": "1.0.34",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
-   "renderer/desktop.css": "a4cc13bcd161f7d2ac15269b230dd8fdfbc6e9c86ae67d372309c0273ab23cae",
-   "renderer/desktop.js": "4b24f7a94638974ffa98e7060067708e06449fcfab89a6b506f3faa630d43b6f",
-   "renderer/index.html": "aa11c06ede3faa5af6596bd284a321d4355b6e57d6997c0bfc9fbb7e0ddf4fad",
+   "renderer/desktop.css": "654001f9d5948a0ab8c0f9d2d44edebcb4a25959f138eaff4d6ab728c7f45982",
+   "renderer/desktop.js": "6a3ddb3b97506b4763da14ff3dface16757feee80c0ad2619dbffe3fbe55c6d3",
+   "renderer/index.html": "2fd0fd6feaf09c87888d090f29e31ab3636129600be6a18b2443f1d3ccd06993",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",
@@ -132,25 +132,33 @@
    "shared/img/coral.png": "3df006a5bac658a7b17720b9eb1c8bea18a5998f35779394ca970f7eaf715061",
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
+   "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
+   "shared/private.css": "97726de59292806f29805adcc8bd5f98e7807046e0c3bef7414f818bb9c460ff",
+   "shared/private.js": "4717b3f6c91d8842d830039722236bea2b5dabced14106a726948b866858b96e",
    "shared/surge.css": "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
-   "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8"
+   "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
+   "shared/vendor/LICENSES.txt": "e3b9070f7022944241597b6e84c0997d68a7da234dd6c6e8640a07a1c16f3c26",
+   "shared/vendor/nsfw/group1-shard1of1.min.js": "ef2e0a63f7d2c4960b37b024b669313f65d3c45cd59e9042636c55b39de53517",
+   "shared/vendor/nsfw/model.min.js": "c32f104fd562b08cdff5ed69dfe1209643afa47e792fb12751d2949aa61a397a",
+   "shared/vendor/nsfw/nsfwjs.min.js": "5c3f58dfe2b5d279dad143733d1439bfed16dc570abe60af3c42d6adf8cb9a7c",
+   "shared/vendor/qrcode.js": "1aef391e5376470d5713edfb28815a59810b9799cd73be6e50f611e4e123126f"
   }
  },
  "phone": {
-  "native": 2,
-  "version": "1.0.17",
+  "native": 3,
+  "version": "1.0.18",
   "files": {
    "www/index.html": [
-    "0dcf1be77995c6da4f891d391ae9d74523c771817c4355e744827be040e40981",
+    "6a459410378b1b9adb2c568db05efe73f7e85fe5b0ff9b115b27be77e356f99b",
     "android/app/src/main/assets/www/index.html"
    ],
    "www/phone.css": [
-    "6de2deb9cff4cde8bd7f29db4f2c5831c0f300039a9ffce225509e2b5e260591",
+    "344e37fc3684f9baf38467523df3cadeb7cf9d756e0f0a86ea8252ea1112ee8a",
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "ad885042723ff7dda691b418ef9ce6e2ebe62a2527e228dc1475ae14c488666b",
+    "ff886b985e245a12c4a9871c77c86f63ac6864af8dddbf90bf1a263ff80a5ac1",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
@@ -637,6 +645,18 @@
     "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
     "shared/assets/www/img/logo.png"
    ],
+   "www/private-mod.js": [
+    "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
+    "shared/assets/www/private-mod.js"
+   ],
+   "www/private.css": [
+    "97726de59292806f29805adcc8bd5f98e7807046e0c3bef7414f818bb9c460ff",
+    "shared/assets/www/private.css"
+   ],
+   "www/private.js": [
+    "4717b3f6c91d8842d830039722236bea2b5dabced14106a726948b866858b96e",
+    "shared/assets/www/private.js"
+   ],
    "www/surge.css": [
     "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
     "shared/assets/www/surge.css"
@@ -648,6 +668,26 @@
    "www/ui.js": [
     "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
     "shared/assets/www/ui.js"
+   ],
+   "www/vendor/LICENSES.txt": [
+    "e3b9070f7022944241597b6e84c0997d68a7da234dd6c6e8640a07a1c16f3c26",
+    "shared/assets/www/vendor/LICENSES.txt"
+   ],
+   "www/vendor/nsfw/group1-shard1of1.min.js": [
+    "ef2e0a63f7d2c4960b37b024b669313f65d3c45cd59e9042636c55b39de53517",
+    "shared/assets/www/vendor/nsfw/group1-shard1of1.min.js"
+   ],
+   "www/vendor/nsfw/model.min.js": [
+    "c32f104fd562b08cdff5ed69dfe1209643afa47e792fb12751d2949aa61a397a",
+    "shared/assets/www/vendor/nsfw/model.min.js"
+   ],
+   "www/vendor/nsfw/nsfwjs.min.js": [
+    "5c3f58dfe2b5d279dad143733d1439bfed16dc570abe60af3c42d6adf8cb9a7c",
+    "shared/assets/www/vendor/nsfw/nsfwjs.min.js"
+   ],
+   "www/vendor/qrcode.js": [
+    "1aef391e5376470d5713edfb28815a59810b9799cd73be6e50f611e4e123126f",
+    "shared/assets/www/vendor/qrcode.js"
    ]
   }
  }
