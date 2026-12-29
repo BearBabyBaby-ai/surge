@@ -607,7 +607,7 @@ function renderLinked(pg){
   renderShare();
 }
 async function startMirror(){
-  if(window.__pvActive){const ph=$('#mph');if(ph)ph.innerHTML='私密連接中，投影功能已停用<br><span class="note">在私密頁按斷線後就能投影</span>';return;}
+  if(window.__pvActive){const ph=$('#mph');if(ph)ph.innerHTML='私密在線中，投影功能已停用<br><span class="note">到私密頁把「我的狀態」切成離線就能投影</span>';return;}
   const cv=$('#mcv'); if(!cv)return;
   if(!('VideoDecoder' in window)){$('#mph').textContent='這台電腦無法解碼手機畫面';return;}
   mirror=new SMirror(cv,(w,h)=>{const ph=$('#mph');if(ph)ph.remove();cv.style.display='block';$('#frame').classList.add('live');fitCanvas();});
@@ -807,6 +807,7 @@ async function doDnsTest(){
   try{const i=await api.sys_info();SEP=i.sep;EDITION=i.edition||'main';if(EDITION==='outdoor'){const h=document.querySelector('.brand h1');if(h)h.textContent='Surge 電腦端（外出版）';document.title='Surge 外出版';}}catch(e){}
   explorerPage(); show('explorer'); statusBar();
   poll(); pollT=setInterval(poll,3000);
+  initPv().catch(()=>{}); // 一開就套用私密的在線／離線，決定投影能不能用
 })();
 // 線上更新：新的畫面檔已下載好
 api.on('installer:ready',async d=>{if(await U.confirmBox('Surge 新版 '+(d.version||'')+' 已下載好','要現在安裝嗎？Surge 會關閉，裝好自動重開；選「取消」的話，下次關掉 Surge 時會自動安裝。有時會跳 Windows 權限確認。','立即安裝'))api.installer_install().catch(er=>U.toast(er.message));});

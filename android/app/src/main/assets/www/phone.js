@@ -394,7 +394,7 @@ function pcPanel(area){
     info.innerHTML=i.on?'<span class="note" style="text-align:center">在電腦的 Surge 輸入這組配對碼</span><div class="code">'+i.code+'</div><span class="note" style="text-align:center">同網路：'+(i.ip||'未連上 Wi-Fi')+(i.ip?':'+i.port:'')+'｜USB 連接也要開啟</span>':'<span class="note">開啟後電腦可以讀取、整理這支手機的檔案，關掉就停止。</span>';
   }
   call('serverInfo').then(showSv);
-  tg.onclick=async()=>{if(pvActive&&!(await call('serverInfo')).on){U.toast('私密連接中，投影功能已停用；在私密頁斷線後才能開啟');return;}const i=await call('serverInfo');await call(i.on?'serverStop':'serverStart');showSv(await call('serverInfo'));};
+  tg.onclick=async()=>{if(pvActive&&!(await call('serverInfo')).on){U.toast('私密在線中，投影功能已停用；到私密把「我的狀態」切成離線才能開啟');return;}const i=await call('serverInfo');await call(i.on?'serverStop':'serverStart');showSv(await call('serverInfo'));};
   const list=area.querySelector('#pc-list');
   async function find(){
     list.innerHTML='<div class="ex-empty" style="padding:10px">搜尋中…</div>';
@@ -528,11 +528,14 @@ function pvMakeHost(info){
       src.move=async(ps,d,m)=>{await phoneSource(ROOT).move(ps,d,m);const g=new Set(ps);list=list.filter(e=>!g.has(e.path));};
       openExplorer(t,sub,src,{prefsKey:'pv-album',view:'md',after:ex=>{ex.pref.sort='mtime';ex.pref.dir=-1;ex.svLabels();ex.render();}});}};
 }
+// 一開 Surge 就在背景載入私密（不顯示），依「我的狀態」決定投影能不能用
+let pvBooting=null;
+function pvBoot(){if(!pvBooting)pvBooting=(async()=>{let info={};try{info=await call('pvDevice');}catch(e){}pvHost=pvMakeHost(info);
+  const hid=document.createElement('div');hid.style.display='none';document.body.appendChild(hid);SPrivate.init(pvHost,hid,{gear:false,base:''});})();return pvBooting;}
 function pvScreen(){
   return {title:'Surge',sub:'私密',
     mount:async(el)=>{el.innerHTML='<div style="flex:1;min-height:0;display:flex;flex-direction:column"></div>';
-      if(!pvHost){let info={};try{info=await call('pvDevice');}catch(e){}pvHost=pvMakeHost(info);}
-      SPrivate.init(pvHost,el.firstChild,{gear:false,base:''});},
+      await pvBoot();SPrivate.init(pvHost,el.firstChild,{gear:false,base:''});},
     back:()=>SPrivate.back()};
 }
 pvGear.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5f3dc4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>';
@@ -546,6 +549,7 @@ async function boot(){
   if(pickMode){$('#nav').classList.add('hidden');await refreshPerm();
     stack=[];push(perm.allFiles?explorerScreen('選擇檔案','',phoneSource(ROOT),{}):{title:'Surge',sub:'',mount:(el,scr)=>{scr.resume=permCard(el,()=>location.reload());}});return;}
   switchTab(li.path?'files':'opt');
+  pvBoot().catch(()=>{});
   if(li.path)openExplorer('檔案管理','',phoneSource(ROOT),{path:li.path});
 }
 // 線上更新：新的畫面檔已下載好

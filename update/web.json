@@ -1,14 +1,14 @@
 {
  "desktop": {
   "native": 11,
-  "version": "1.0.36",
+  "version": "1.0.37",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "654001f9d5948a0ab8c0f9d2d44edebcb4a25959f138eaff4d6ab728c7f45982",
-   "renderer/desktop.js": "5ef56869213e681b02d5930335244d97532ed722cc7e8f805c0fcd6b2d58856b",
+   "renderer/desktop.js": "64475512e7a5dafbabde52b0a075658ff9da8b6544b3bd6697e6260139238e85",
    "renderer/index.html": "2fd0fd6feaf09c87888d090f29e31ab3636129600be6a18b2443f1d3ccd06993",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
@@ -134,7 +134,7 @@
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
    "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
-   "shared/private.js": "1aac5f3190d554d0ef19c697499295cd3221d1a2a81f5840393f13082b27e7b4",
+   "shared/private.js": "158cd484a3e6ab946e25d937f9cb7e1f159527af90319203570ee3abf19b379a",
    "shared/surge.css": "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
    "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
@@ -147,7 +147,7 @@
  },
  "phone": {
   "native": 3,
-  "version": "1.0.20",
+  "version": "1.0.21",
   "files": {
    "www/index.html": [
     "6a459410378b1b9adb2c568db05efe73f7e85fe5b0ff9b115b27be77e356f99b",
@@ -158,7 +158,7 @@
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "ff886b985e245a12c4a9871c77c86f63ac6864af8dddbf90bf1a263ff80a5ac1",
+    "8dc2da0d59ddbd2688024f79d1b2dff02d9e357acc019026e5dc5eda2cc83c93",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
@@ -654,7 +654,7 @@
     "shared/assets/www/private.css"
    ],
    "www/private.js": [
-    "1aac5f3190d554d0ef19c697499295cd3221d1a2a81f5840393f13082b27e7b4",
+    "158cd484a3e6ab946e25d937f9cb7e1f159527af90319203570ee3abf19b379a",
     "shared/assets/www/private.js"
    ],
    "www/surge.css": [
