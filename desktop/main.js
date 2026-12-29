@@ -132,6 +132,8 @@ h('app:uninstall', (id) => AP.uninstall(id));
 h('app:exists', (id) => AP.exists(id));
 h('app:scan', (id) => AP.scan(id));
 h('app:clean', (items) => AP.clean(items));
+h('app:updates', () => AP.updates());
+h('app:upgrade', (id) => AP.upgrade(id));
 h('app:icon', async (p) => { if (typeof p !== 'string' || !/\.(exe|ico|dll)$/i.test(p) || !fs.existsSync(p)) return ''; try { return (await app.getFileIcon(p, { size: 'normal' })).toDataURL(); } catch (e) { return ''; } });
 h('bm:keyStatus', () => BM.hasKey());
 h('bm:keySet', (k) => BM.setKey(k));

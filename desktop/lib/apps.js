@@ -326,4 +326,48 @@ async function clean(items) {
   return { done: done.length, failed, backup: regs.length ? bdir : '' };
 }
 
-module.exports = { init, list, uninstall, exists, scan, clean, _t: { startWait, cleanScript, exeOf, uninstallCmd, baseName, nameKeys, pubKeys, safeDir, setLast: l => { LAST = l; } } };
+
+// ---------- 更新：用 Windows 內建的 winget 找有新版的程式、安裝 ----------
+// winget upgrade 的表格：名稱（可能有空格）、識別碼、版本、可用、來源；從右邊拆最穩
+function parseUpgrade(txt) {
+  const lines = String(txt || '').split(/\r?\n/).map(l => l.split('\r').pop().replace(/[\u0000-\u001f]/g, '').replace(/^[\s\-\\|/]+(?=\S)/, m => /-{3,}/.test(m) ? m : m.replace(/[\-\\|/]/g, ' ')));
+  const sep = lines.findIndex(l => /^-{10,}\s*$/.test(l.trim()));
+  if (sep < 0) return [];
+  const out = [];
+  for (const raw of lines.slice(sep + 1)) {
+    const l = raw.trim();
+    if (!l || /^\d+\s/.test(l) && !/\s{2,}/.test(l)) continue;
+    const t = l.split(/\s+/);
+    if (t.length < 5) continue;
+    const src = t[t.length - 1], avail = t[t.length - 2], ver = t[t.length - 3], id = t[t.length - 4];
+    if (!/^(winget|msstore)$/i.test(src) || !/[.\w]/.test(id) || !/\d/.test(avail)) continue;
+    const name = t.slice(0, t.length - 4).join(' ').replace(/…$/, '').trim();
+    if (!name || ver === '<' || ver === '>') continue;
+    out.push({ name, id, ver, avail, src: src.toLowerCase() });
+  }
+  return out;
+}
+async function wingetPath() {
+  const r = await runPs('$c=Get-Command winget -ErrorAction SilentlyContinue;if($c){$c.Source}', {}, 30000);
+  return r.out.trim();
+}
+async function updates() {
+  if (!isWin) return [];
+  if (!await wingetPath()) throw new Error('這台電腦沒有 winget，請先到 Microsoft Store 安裝「應用程式安裝程式」（App Installer）');
+  const r = await runPs('winget upgrade --source winget --disable-interactivity 2>&1 | Out-String -Width 4096', {}, 180000);
+  const list = parseUpgrade(r.out);
+  if (!list.length && !/-{10,}/.test(r.out) && !/(沒有|no (installed )?package|No applicable)/i.test(r.out)) throw new Error('winget 沒有回應：' + (r.out || r.errOut).slice(0, 200));
+  return list;
+}
+// 開一個看得到的視窗跑 winget，使用者看得到進度、同意條款和權限確認；等它結束
+async function upgrade(id) {
+  if (!isWin) return { ok: false };
+  if (id !== '*' && !/^[\w.+\-]{2,128}$/.test(String(id))) throw new Error('程式識別碼不對');
+  const args = id === '*' ? 'upgrade --all --source winget' : 'upgrade --id ' + id + ' --exact --source winget';
+  const r = await runPs('try{$p=Start-Process -FilePath winget -ArgumentList $env:SURGE_ARGS -PassThru -ErrorAction Stop;$p.WaitForExit();"ok:"+$p.ExitCode}catch{"ERR:"+$_.Exception.Message}', { SURGE_ARGS: args }, 120 * 60000);
+  const m = r.out.match(/ok:(-?\d+)/);
+  if (!m) throw new Error('沒辦法開始更新：' + (r.out.replace(/^ERR:/, '') || r.errOut || '原因不明'));
+  return { ok: +m[1] === 0, code: +m[1] };
+}
+
+module.exports = { init, list, uninstall, exists, scan, clean, updates, upgrade, _t: { parseUpgrade, startWait, cleanScript, exeOf, uninstallCmd, baseName, nameKeys, pubKeys, safeDir, setLast: l => { LAST = l; } } };

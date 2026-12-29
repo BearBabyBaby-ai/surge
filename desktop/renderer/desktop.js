@@ -910,7 +910,8 @@ function initApps(){
     '<div class="ap-tools"><label class="ex-search ap-q">'+U.ic('search','#8a7560',18)+'<input id="ap-q" type="text" placeholder="搜尋程式名稱或發行者"></label>'+
       '<span class="ap-seg" id="ap-type"><button class="btn out on" data-v="all">全部</button><button class="btn out" data-v="win">一般程式</button><button class="btn out" data-v="store">市集 App</button></span>'+
       '<span class="ap-seg" id="ap-sort"><button class="btn out on" data-v="name">名稱</button><button class="btn out" data-v="size">大小</button><button class="btn out" data-v="date">安裝日期</button></span>'+
-      '<button class="btn out" id="ap-re">重新整理</button></div>'+
+      '<button class="btn out" id="ap-re">重新整理</button><button class="btn pri" id="ap-up">檢查更新</button></div>'+
+    '<div class="ap-upd hidden" id="ap-upd"></div>'+
     '<div class="ap-flow hidden" id="ap-flow"></div>'+
     '<div class="mut ap-sum" id="ap-sum"></div>'+
     '<div class="bm-list" id="ap-list"><div class="ex-empty">讀取已安裝的程式…</div></div></div>'+
@@ -923,6 +924,8 @@ function initApps(){
   $('#ap-re').onclick=()=>{if(!apFlow)apLoad();};
   $('#ap-list').onclick=e=>{const b=e.target.closest('[data-a="rm"]');if(!b||apFlow)return;const a=APPS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(a)apRemove(a);};
   $('#ap-flow').onclick=apFlowClick;
+  $('#ap-up').onclick=()=>{if(!apUpBusy)apCheckUp();};
+  $('#ap-upd').onclick=apUpClick;
   apLoad();
 }
 async function apLoad(){
@@ -1018,5 +1021,43 @@ async function apFlowClick(e){
     if(apFlow!==f)return;f.st='clean';drawFlow();
     let r;try{r=await api.app_clean(sel);}catch(er){r={done:0,failed:sel.map(x=>({path:x.path,why:er.message}))};}
     if(apFlow!==f)return;f.res=r;f.st='done';apLogAdd(f.a.name,r.done,(r.failed||[]).length);drawFlow();}
+}
+// 更新：winget 找有新版的程式；更新時開 winget 的視窗，進度和條款在那裡看
+let apUps=null,apUpBusy=false,apUpErr='';
+async function apCheckUp(){
+  apUpBusy=true;apUpErr='';$('#ap-up').disabled=true;const box=$('#ap-upd');box.classList.remove('hidden');
+  box.innerHTML='<div class="an-prog"><span class="bar"><i></i></span><span>檢查哪些程式有新版…</span></div>';
+  try{apUps=await api.app_updates();}catch(er){apUps=null;apUpErr=er.message;}
+  apUpBusy=false;$('#ap-up').disabled=false;drawUps();
+}
+function drawUps(run){
+  const box=$('#ap-upd');box.classList.remove('hidden');
+  if(apUpErr){box.innerHTML='<div class="ap-fh"><span>檢查更新</span></div><div class="ap-err">'+U.esc(apUpErr)+'</div><div class="ap-fb"><button class="btn out" data-u="close">關閉</button></div>';return;}
+  const l=apUps||[];
+  if(!l.length){box.innerHTML='<div class="ap-fh"><span>檢查更新</span></div><div class="ap-ok">全部都是最新版</div><div class="ap-fb"><button class="btn out" data-u="close">關閉</button></div>';return;}
+  box.innerHTML='<div class="bm-bar"><span class="mut">有新版的程式 '+U.num(l.length)+' 個'+(run?'｜'+U.esc(run):'')+'</span><button class="btn pri" data-u="all"'+(run?' disabled':'')+'>全部更新</button><button class="btn out" data-u="close"'+(run?' disabled':'')+'>關閉</button></div>'+
+    '<div class="ap-left">'+l.map(x=>'<div class="ap-row ap-urow" data-id="'+U.esc(x.id)+'"><span class="ap-ic">'+U.ic('dl','var(--g-t)',20)+'</span>'+
+      '<span class="bm-tx"><span class="ell">'+U.esc(x.name)+'</span><span class="ell mut">'+U.esc(x.id)+'</span></span>'+
+      '<span class="ap-ver"><span>'+U.esc(x.ver)+'</span><i>→</i><b>'+U.esc(x.avail)+'</b></span>'+
+      (x.st?'<span class="pill" style="background:var(--'+(x.st==='已更新'?'g':x.st==='更新中'?'c':'r')+'-t);color:#fff">'+x.st+'</span>':'')+
+      '<button class="btn pri" data-u="one"'+(run||x.st==='已更新'?' disabled':'')+'>更新</button></div>').join('')+'</div>';
+}
+async function apUpClick(e){
+  const b=e.target.closest('[data-u]');if(!b||b.disabled)return;const a=b.dataset.u;
+  if(a==='close'){$('#ap-upd').classList.add('hidden');$('#ap-upd').innerHTML='';return;}
+  const l=apUps||[];
+  const targets=a==='all'?l.filter(x=>x.st!=='已更新'):[l.find(x=>x.id===b.closest('[data-id]').dataset.id)].filter(Boolean);
+  if(!targets.length)return;
+  if(!await U.confirmBox(a==='all'?'更新全部 '+targets.length+' 個程式？':'更新「'+targets[0].name+'」？','會開一個 winget 視窗下載安裝新版，進度和需要同意的條款都在那個視窗；有的程式會跳 Windows 權限確認。更新前最好先把那個程式關掉。','更新'))return;
+  targets.forEach(x=>x.st='更新中');drawUps(a==='all'?'全部更新中，看 winget 視窗':'更新「'+targets[0].name+'」中，看 winget 視窗');
+  let r=null,err='';try{r=await api.app_upgrade(a==='all'?'*':targets[0].id);}catch(er){err=er.message;}
+  if(err){targets.forEach(x=>x.st='');drawUps();U.toast(err);return;}
+  // 重新查一次，用結果判斷哪些真的更新好了
+  let now=null;try{now=await api.app_updates();}catch(er){}
+  const still=new Set((now||[]).map(x=>x.id));
+  targets.forEach(x=>{x.st=now?(still.has(x.id)?'沒更新':'已更新'):(r&&r.ok?'已更新':'沒更新');});
+  drawUps();const ok=targets.filter(x=>x.st==='已更新').length;
+  U.toast(ok===targets.length?'更新好了':'更新好 '+ok+' 個，'+(targets.length-ok)+' 個沒更新（可能取消了或程式還開著）');
+  apLoad();
 }
 })();
