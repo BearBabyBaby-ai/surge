@@ -1,7 +1,7 @@
 {
  "desktop": {
   "native": 11,
-  "version": "1.0.35",
+  "version": "1.0.36",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
@@ -134,7 +134,7 @@
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
    "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
-   "shared/private.js": "0296cb6e3fe182f7b6d37b473e6a48bd215b50d7b927df632a0acf5b759ac9e9",
+   "shared/private.js": "1aac5f3190d554d0ef19c697499295cd3221d1a2a81f5840393f13082b27e7b4",
    "shared/surge.css": "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
    "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
@@ -147,7 +147,7 @@
  },
  "phone": {
   "native": 3,
-  "version": "1.0.19",
+  "version": "1.0.20",
   "files": {
    "www/index.html": [
     "6a459410378b1b9adb2c568db05efe73f7e85fe5b0ff9b115b27be77e356f99b",
@@ -654,7 +654,7 @@
     "shared/assets/www/private.css"
    ],
    "www/private.js": [
-    "0296cb6e3fe182f7b6d37b473e6a48bd215b50d7b927df632a0acf5b759ac9e9",
+    "1aac5f3190d554d0ef19c697499295cd3221d1a2a81f5840393f13082b27e7b4",
     "shared/assets/www/private.js"
    ],
    "www/surge.css": [

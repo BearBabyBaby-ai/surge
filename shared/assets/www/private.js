@@ -26,6 +26,8 @@ const allMsgs=()=>tx('msgs','readonly',s=>s.getAll()).then(a=>a||[]);
 // ---------- 狀態 ----------
 const st={uid:null,tok:null,online:true,friends:{},groups:{},reqs:[],code:null,codeExp:0,authorCode:'1314520',banned:null,conn:false,last:{}};
 let set={keep:'keep',idle:15,ad:true,abuse:true,porn:true,stock:true,invest:true,scam:true};
+// 自動防護內建、一律開啟（作者規定，使用者不能關）
+const MOD={ad:true,abuse:true,porn:true,stock:true,invest:true,scam:true};
 const chatOf=x=>x.gid?'g:'+x.gid:'u:'+x.uid;
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const fmtT=ts=>{const d=new Date(ts),n=new Date();const hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
@@ -136,15 +138,15 @@ async function onData(from,d){
   const p=getPeer(from,false);if(p)touch(p);
   if(d.k==='chunk'){const b=atob(d.b);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return recvChunk(from,d.id,u.buffer);}
   const chat=d.g?'g:'+d.g:'u:'+from;
-  if(d.k==='msg'){const kind=M.checkText(d.text,set);
+  if(d.k==='msg'){const kind=M.checkText(d.text,MOD);
     if(kind){await kick(from,chat,kind,d);return;}
     await msgPut({id:d.id,chat,from,ts:d.ts||Date.now(),kind:'text',text:String(d.text).slice(0,5000),state:'recv'});st.last[chat]=Date.now();render();}
-  else if(d.k==='file'){if(M.checkText(d.name,set)){await kick(from,chat,M.checkText(d.name,set),d);return;}
+  else if(d.k==='file'){if(M.checkText(d.name,MOD)){await kick(from,chat,M.checkText(d.name,MOD),d);return;}
     pendingFiles[d.id]={peer:from,chat,name:String(d.name).replace(/[\\/:*?"<>|]/g,'_').slice(0,180),size:+d.size||0,mime:d.mime||'',img:!!d.img};
     await msgPut({id:d.id,chat,from,ts:d.ts||Date.now(),kind:'file',file:{name:pendingFiles[d.id].name,size:pendingFiles[d.id].size,img:!!d.img},state:'ask'});st.last[chat]=Date.now();render();}
-  else if(d.k==='batch'){const items=(d.items||[]).slice(0,500);const bad=items.map(i=>M.checkText(i.name,set)).find(Boolean);if(bad){await kick(from,chat,bad,d);return;}
+  else if(d.k==='batch'){const items=(d.items||[]).slice(0,500);const bad=items.map(i=>M.checkText(i.name,MOD)).find(Boolean);if(bad){await kick(from,chat,bad,d);return;}
     for(const i of items){if(i.th&&!(typeof i.th==='string'&&i.th.startsWith('data:image/jpeg;base64,')&&i.th.length<80000))i.th='';
-      if(i.th&&set.porn){const k=await M.checkImage(i.th,opts.base,set);if(k){await kick(from,chat,k,d);return;}}}
+      if(i.th){const k=await M.checkImage(i.th,opts.base,MOD);if(k){await kick(from,chat,k,d);return;}}}
     const list=items.map(i=>({id:String(i.id),name:String(i.name).replace(/[\\/:*?"<>|]/g,'_').slice(0,180),size:+i.size||0,img:!!i.img,th:i.th||'',state:'ask'}));
     list.forEach(i=>{pendingFiles[i.id]={peer:from,chat,name:i.name,size:i.size,img:i.img,bid:d.id};});
     await msgPut({id:d.id,chat,from,ts:d.ts||Date.now(),kind:'batch',items:list,state:'ask'});st.last[chat]=Date.now();render();}
@@ -156,7 +158,7 @@ function onChunk(from,buf){const id=new TextDecoder().decode(new Uint8Array(buf,
 async function recvChunk(from,id,buf){const x=xfers[id];if(!x||x.peer!==from||x.done)return;
   x.q=x.q.then(async()=>{x.handle=await H.saveWrite(x.handle,buf,x.got===0,x.name);x.got+=buf.byteLength;prog(x);});}
 async function finishRecv(x){await x.q;x.done=true;const path=x.handle?await H.saveClose(x.handle):null;
-  if(x.img&&set.porn&&path){const k=await M.checkImage(H.fileUrl(path),opts.base,set);if(k){await H.removeFile(path);await kick(x.peer,x.chat,k,{});updFile(x,{state:'masked'});return;}}
+  if(x.img&&path){const k=await M.checkImage(H.fileUrl(path),opts.base,MOD);if(k){await H.removeFile(path);await kick(x.peer,x.chat,k,{});updFile(x,{state:'masked'});return;}}
   updFile(x,{state:'done',path});}
 async function updMsg(id,patch){const m=await msgGet(id);if(!m)return;Object.assign(m,patch);await msgPut(m);render();}
 // 更新檔案狀態：單一檔案的訊息，或相簿裡的其中一項
@@ -182,7 +184,7 @@ async function targetsOf(chat){if(chat.startsWith('u:'))return [chat.slice(2)];c
 function isOnline(uid){const f=st.friends[uid];if(f)return f.online&&!f.banned;for(const g of Object.values(st.groups)){const x=g.members.find(m=>m.uid===uid);if(x)return x.online;}return false;}
 async function selfBan(kind){try{await req({t:'report',self:true,kind});}catch(e){}st.banned=M.label(kind);kvSet('banned',st.banned);Object.keys(peers).forEach(u=>endPeer(u,'bye'));render();}
 async function sendText(chat,text){text=text.trim();if(!text)return;
-  const k=M.checkText(text,set);if(k){await selfBan(k);return;}
+  const k=M.checkText(text,MOD);if(k){await selfBan(k);return;}
   const id=rid(),ts=Date.now();const g=chat.startsWith('g:')?chat.slice(2):null;
   const tgt=await targetsOf(chat);const on=tgt.filter(isOnline);
   await msgPut({id,chat,from:'me',ts,kind:'text',text,state:on.length?'sending':'fail'});st.last[chat]=ts;render();
@@ -191,8 +193,8 @@ async function sendText(chat,text){text=text.trim();if(!text)return;
   updMsg(id,{state:ok?(ok<tgt.length?'part':'sent'):'fail'});}
 const isImg=n=>/\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(n);
 async function sendFiles(chat,files){const g=chat.startsWith('g:')?chat.slice(2):null;if(!files.length)return;
-  for(const f of files){const k=M.checkText(f.name,set);if(k){await selfBan(k);return;}
-    if(isImg(f.name)&&set.porn){const k2=await M.checkImage(H.fileUrl(f.path),opts.base,set);if(k2){await selfBan(k2);return;}}}
+  for(const f of files){const k=M.checkText(f.name,MOD);if(k){await selfBan(k);return;}
+    if(isImg(f.name)){const k2=await M.checkImage(H.fileUrl(f.path),opts.base,MOD);if(k2){await selfBan(k2);return;}}}
   const tgt=await targetsOf(chat);const on=tgt.filter(isOnline);const ts=Date.now();const multi=on.length>1;
   if(files.length===1){const f=files[0],img=isImg(f.name),base=rid();
     await msgPut({id:base,chat,from:'me',ts,kind:'file',file:{name:f.name,size:f.size,img,path:f.path},state:on.length?'wait':'fail'});st.last[chat]=ts;render();
@@ -365,8 +367,6 @@ function drawSet(){root.innerHTML='<div class="page cx">'+
   '<div class="ttl"><span>私密</span></div>'+
   '<div class="cx-set"><span style="display:flex;flex-direction:column">閒置自動斷線<small class="note">只斷這次連線，好友與紀錄保留</small></span><span>'+set.idle+' 分鐘</span></div>'+
   '<div class="cx-set"><span>收到的檔案存放位置</span><span>'+esc(H.saveDirLabel)+'</span></div>'+
-  '<div class="ttl"><span>自動防護</span><span class="note">偵測到就自動踢出、停用對方連線</span></div>'+
-  M.KINDS.map(k=>'<div class="cx-set"><span>'+M.label(k)+'類型</span><button class="cx-sw'+(set[k]?' on':'')+'" data-mod="'+k+'" aria-label="'+M.label(k)+'"></button></div>').join('')+
   '<div class="ttl"><span>關於</span></div>'+
   '<div class="cx-set"><span>版本</span><span>'+esc(H.version||'')+'</span></div>'+
   '<div class="cx-set"><span>版權</span><span>© 2026 Surge</span></div>'+
@@ -386,7 +386,6 @@ async function onClick(e){const t=e.target;
   if(t.closest('[data-tab]')){view.tab=t.closest('[data-tab]').dataset.tab;return render();}
   if(t.closest('[data-req]')){const b=t.closest('[data-req]');const id=b.dataset.id;try{await req({t:'respond',id,act:b.dataset.req});}catch(er){U.toast(er.message);}st.reqs=st.reqs.filter(r=>r.id!==id);return render();}
   if(t.closest('[data-keep]')){set.keep=t.closest('[data-keep]').dataset.keep;kvSet('set',set);return render();}
-  if(t.closest('[data-mod]')){const k=t.closest('[data-mod]').dataset.mod;set[k]=!set[k];kvSet('set',set);return render();}
   if(t.closest('[data-bacc]'))return acceptBatch(t.closest('[data-bacc]').dataset.bacc,null);
   if(t.closest('[data-bpick]'))return pickBatch(t.closest('[data-bpick]').dataset.bpick);
   if(t.closest('[data-brej]'))return acceptBatch(t.closest('[data-brej]').dataset.brej,[]);
