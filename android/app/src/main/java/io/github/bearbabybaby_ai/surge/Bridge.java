@@ -148,6 +148,9 @@ public class Bridge {
             case "pickResult": pickResult(a.getJSONArray("paths")); return true;
             case "upload": upload(a.getJSONArray("paths")); return true;
             case "apps": return apps();
+            case "guardApps": return guardApps();
+            case "openAccessibility": act.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true;
+            case "openSecurity": act.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true;
             case "uninstall": uninstall(a.getString("pkg")); return true;
             case "appSettings": act.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getString("pkg"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true;
             case "boost": return boost();
@@ -442,6 +445,50 @@ public class Bridge {
             } catch (Exception ignored) {}
         }
         return out;
+    }
+
+    /** 防護深度檢查：已安裝 App 的來源、簽章、圖示，以及開著無障礙、通知讀取、裝置管理員的 App（判斷交給畫面端的規則） */
+    JSONObject guardApps() throws Exception {
+        PackageManager pm = act.getPackageManager();
+        String self = act.getPackageName();
+        JSONArray a = new JSONArray();
+        for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
+            ApplicationInfo ai = pi.applicationInfo;
+            if (ai == null || (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("pkg", pi.packageName);
+                o.put("name", String.valueOf(pm.getApplicationLabel(ai)));
+                o.put("installed", pi.firstInstallTime);
+                String inst = null;
+                try { inst = Build.VERSION.SDK_INT >= 30 ? pm.getInstallSourceInfo(pi.packageName).getInstallingPackageName() : pm.getInstallerPackageName(pi.packageName); } catch (Exception ignored) {}
+                o.put("installer", inst == null ? "" : inst);
+                o.put("own", pi.packageName.equals(self) || pm.checkSignatures(self, pi.packageName) == PackageManager.SIGNATURE_MATCH);
+                o.put("launcher", pm.getLaunchIntentForPackage(pi.packageName) != null);
+                boolean sms = false;
+                if (pi.requestedPermissions != null) for (String x : pi.requestedPermissions) if ("android.permission.READ_SMS".equals(x) || "android.permission.RECEIVE_SMS".equals(x)) sms = true;
+                o.put("sms", sms);
+                a.put(o);
+            } catch (Exception ignored) {}
+        }
+        JSONObject r = new JSONObject();
+        r.put("list", a);
+        r.put("acc", pkgs(Settings.Secure.getString(act.getContentResolver(), "enabled_accessibility_services")));
+        r.put("nl", pkgs(Settings.Secure.getString(act.getContentResolver(), "enabled_notification_listeners")));
+        JSONArray adm = new JSONArray();
+        try {
+            android.app.admin.DevicePolicyManager dpm = (android.app.admin.DevicePolicyManager) act.getSystemService(Context.DEVICE_POLICY_SERVICE);
+            List<android.content.ComponentName> l = dpm.getActiveAdmins();
+            if (l != null) for (android.content.ComponentName c : l) adm.put(c.getPackageName());
+        } catch (Exception ignored) {}
+        r.put("admin", adm);
+        return r;
+    }
+    static JSONArray pkgs(String v) {
+        JSONArray a = new JSONArray();
+        if (v == null) return a;
+        for (String x : v.split(":")) { int i = x.indexOf('/'); if (i > 0) a.put(x.substring(0, i)); }
+        return a;
     }
 
     JSONObject apps() throws Exception {

@@ -147,8 +147,8 @@
   }
  },
  "phone": {
-  "native": 3,
-  "version": "1.0.24",
+  "native": 4,
+  "version": "1.0.25",
   "files": {
    "www/index.html": [
     "1f656a7b9a2760bb787b403e9b25e73fee02256ce8e5b4c25da58cd8a33bfa4a",
@@ -159,7 +159,7 @@
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "3673e59c3462805f72c418c7367853d9082306190eddce688d5c2e7dfedf641d",
+    "b1be0521f80aa82d0e43d0aef11a8f00a2080a893fccc2d03394524945a59bec",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [

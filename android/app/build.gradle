@@ -11,8 +11,8 @@ android {
         minSdk 26
         targetSdk 34
         // 版本號：每次修改 VERSION_CODE 加 1，VERSION_NAME 照總表規則遞增
-        versionCode 25
-        versionName '1.0.24'
+        versionCode 26
+        versionName '1.0.25'
     }
 
     buildTypes {
