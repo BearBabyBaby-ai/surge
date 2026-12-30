@@ -1,22 +1,22 @@
 {
  "desktop": {
-  "version": "1.0.40",
+  "version": "1.0.41",
   "main": {
-   "file": "Surge_電腦版_1.0.40.exe",
-   "sha256": "0dc21a2ca7b26e0ec2cefbb3bfa050ef6eee5bd4c1f98807f17d4805442e8b5f",
-   "size": 102389000
+   "file": "Surge_電腦版_1.0.41.exe",
+   "sha256": "4f41d3fb4732eeefc8bc4387d5ca896209e2fdaaeafd05bf7165cc9af420501a",
+   "size": 102388624
   },
   "outdoor": {
-   "file": "Surge_電腦外出版_1.0.40.exe",
-   "sha256": "ef19a6f43d0c37b42ff6e618d8894461c303a247aba7dd40bae0b1f70e7c283c",
-   "size": 102389120
+   "file": "Surge_電腦外出版_1.0.41.exe",
+   "sha256": "99202da97fa842b44a5d81bad7e26b1a5e84f2f28c4d0e82b56e8c3389e2801f",
+   "size": 102388888
   }
  },
  "phone": {
-  "version": "1.0.23",
-  "versionCode": 24,
-  "file": "Surge_手機版_1.0.23.apk",
-  "sha256": "b56c0e179988a561aec8cc6ce2dce17f90a6e46d858df2e1c57f2d26ac429b7c",
-  "size": 10915420
+  "version": "1.0.24",
+  "versionCode": 25,
+  "file": "Surge_手機版_1.0.24.apk",
+  "sha256": "d5873605c0c33249ceaa760354f5b1e6f80bf48a0e7f65d37995e780c78cfc57",
+  "size": 10915224
  }
 }
