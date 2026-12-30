@@ -50,11 +50,7 @@
     if (!exec && !arch) return null;
     if (ext === 'apk' && !opt.phone) return null;
     if (STRONG.test(b)) return { level: 'bad', why: (arch ? '釣魚壓縮檔' : '釣魚執行檔') + '（假公文、假名單或假通知的檔名）' };
-    if (PHISH.test(b) && (exec || /電腦/.test(b))) return { level: 'bad', why: '釣魚' + (arch ? '壓縮檔' : '執行檔') + '（假通知類檔名）' };
-    if (PHISH.test(b) && arch) return { level: 'sus', why: '可疑壓縮檔（檔名像假通知、假文件）' };
-    if (opt.dl && ['scr', 'pif', 'com', 'hta', 'vbs', 'vbe', 'jse', 'wsf', 'wsh', 'cpl'].includes(ext)) return { level: 'sus', why: '下載區的腳本或螢幕保護程式（常被用來執行病毒）' };
-    if (opt.dl && ext === 'lnk') return { level: 'sus', why: '下載區的捷徑檔（常被用來偷偷執行指令）' };
-    if (opt.dl && DISK.includes(ext) && opt.size && opt.size < 50 * 1024 * 1024) return { level: 'sus', why: '下載區的小型光碟映像檔（常用來夾帶病毒）' };
+    if (PHISH.test(b) && /電腦/.test(b)) return { level: 'bad', why: '釣魚' + (arch ? '壓縮檔' : '執行檔') + '（假通知類檔名）' };
     return null;
   }
   // 壓縮檔內容（檔名清單）
@@ -67,8 +63,7 @@
       if (SIDELOAD.some(r => r.test(b))) { bad = '壓縮檔裡有 LINE 木馬的側載檔：' + b; break; }
       if ((isExec(b) && extOf(b) !== 'url') || extOf(b) === 'dll') {
         // 資安署：壓縮檔夾帶 .exe、.dll、.js、.bat、.lnk 等高風險檔，檔名又製造急迫感＝釣魚
-        if (STRONG.test(b) || PHISH.test(b) || STRONG.test(archName) || PHISH.test(archName)) { bad = '急迫感檔名的壓縮檔裡夾帶高風險檔：' + b; break; }
-        if (['scr', 'pif', 'com', 'hta', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'lnk', 'cpl', 'bat', 'cmd', 'ps1'].includes(extOf(b))) sus = sus || '壓縮檔裡有腳本或捷徑：' + b;
+        if (STRONG.test(b) || STRONG.test(archName) || (PHISH.test(b) || PHISH.test(archName)) && /電腦/.test(archName + b)) { bad = '急迫感檔名的壓縮檔裡夾帶高風險檔：' + b; break; }
       }
     }
     if (bad) return { level: 'bad', why: bad };

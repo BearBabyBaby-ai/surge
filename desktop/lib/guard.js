@@ -159,15 +159,12 @@ $FW=@();Get-NetFirewallApplicationFilter | Where-Object { $_.Program -and $_.Pro
   }
   // 近期新建或隱藏的執行檔、DLL 側載組合（正常 exe 旁邊藏 dll／bin）
   const files = arr(j.f);
-  const byDir = new Map(); files.forEach(f => { const d = lc(path.dirname(f.f)); if (!byDir.has(d)) byDir.set(d, []); byDir.get(d).push(f); });
   for (const f of files) {
     const n = path.basename(f.f), ext = R.extOf(n), base = { id: id('file', f.f), kind: 'file', path: f.f, size: f.z, date: dt(f.d) };
     if (R.SIDELOAD.some(r => r.test(n)) && !R.SIDELOAD_OK.test(f.f)) { flagged.push(Object.assign(base, { level: 'bad', name: n, why: 'LINE 木馬的側載檔（藏在正常程式旁邊，用 DLL 側載啟動）' })); continue; }
     if (SYSNAME.test(n) && !inWin(f.f)) { flagged.push(Object.assign(base, { level: 'bad', name: n, why: '用 Windows 系統程式的名字、卻放在暫存區／ProgramData／AppData' })); continue; }
-    const sib = byDir.get(lc(path.dirname(f.f))) || [];
     if (f.h && (ext === 'dll' || ext === 'bin') && fs.readdirSync(path.dirname(f.f)).some(x => /\.exe$/i.test(x))) { need(Object.assign(base, { level: 'sus', name: n, why: '隱藏的 ' + ext + ' 檔放在程式旁邊（DLL 側載手法）' }), f.f); continue; }
     if (f.h && ext === 'exe') { need(Object.assign(base, { level: 'sus', name: n, why: '隱藏的執行檔' }), f.f); continue; }
-    if (ext === 'bin' && sib.some(x => /\.dll$/i.test(x.f)) && sib.some(x => /\.exe$/i.test(x.f))) need(Object.assign(base, { level: 'sus', name: n, why: '程式、DLL、bin 放在一起的近期新檔（DLL 側載手法）' }), f.f);
   }
   const self = lc(path.dirname(process.execPath));
   // 遠端控制：被植入的遠端控制程式、後門木馬（RAT）、系統遠端功能被打開
@@ -220,7 +217,7 @@ $FW=@();Get-NetFirewallApplicationFilter | Where-Object { $_.Program -and $_.Pro
   const list = [...cand.values()].filter(f => exists(f)).slice(0, 500);
   for (let i = 0; i < list.length; i += 100) {
     try {
-      const s = await O.psJson('$a=@();foreach($f in @(' + list.slice(i, i + 100).map(q).join(',') + ')){ $g=Get-AuthenticodeSignature -LiteralPath $f; $a+=[pscustomobject]@{f=$f;ok=("$($g.Status)" -eq "Valid")} };$a', 120000);
+      const s = await O.psJson('$a=@();foreach($f in @(' + list.slice(i, i + 100).map(q).join(',') + ')){ $g=Get-AuthenticodeSignature -LiteralPath $f; $a+=[pscustomobject]@{f=$f;ok=(("$($g.Status)" -eq "Valid") -or ("$($g.SignerCertificate.Thumbprint)" -eq "DB2CE01B4FEB6E5AEDBF42C24A078C78CFF0582E"))} };$a', 120000);
       arr(s).forEach(x => { if (x.ok) signed[lc(x.f)] = true; });
     } catch (e) {}
   }

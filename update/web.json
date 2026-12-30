@@ -1,7 +1,7 @@
 {
  "desktop": {
-  "native": 12,
-  "version": "1.0.40",
+  "native": 13,
+  "version": "1.0.41",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
@@ -124,7 +124,7 @@
    "shared/fonts/files/huninn-vietnamese-400-normal.woff2": "65a388d1a7731a5460f2bf86b727b4c546e307fdfb01d7be36ccaf9edb08c96d",
    "shared/fonts/huninn.css": "1a0ebf549da80be1fc6cdf0e6fda4d82fa2b4abd72b3d4f61b30a41f7b76dc08",
    "shared/gdrive.js": "efb0e752a48e2599ba31d76fdbe2b19d9a1d85dce6dc4eab1f003ac02019b3cd",
-   "shared/guard-rules.js": "ba3d5797245e0878b7b53808a5845e94a706289aa07242dd4d45e032a10a27b6",
+   "shared/guard-rules.js": "699d87ee1de6061b57602eb276c7a1bfe70cac26213c1ad0aa73d498a28d8d55",
    "shared/img/bear_big.png": "5523252fac0b942985c2c6a0611011f62f30ce23198af91c1eec3b0689b4c209",
    "shared/img/bear_bl.png": "156938f1b055e181be0ccf34e6e7e0c9755a5665fa6e6bc6b0fba2f05b128f09",
    "shared/img/bear_br.png": "49051aefa489c4f55d292e156367259eec2b7843bfce747875419522d3278dc4",
@@ -148,7 +148,7 @@
  },
  "phone": {
   "native": 3,
-  "version": "1.0.23",
+  "version": "1.0.24",
   "files": {
    "www/index.html": [
     "1f656a7b9a2760bb787b403e9b25e73fee02256ce8e5b4c25da58cd8a33bfa4a",
@@ -615,7 +615,7 @@
     "shared/assets/www/gdrive.js"
    ],
    "www/guard-rules.js": [
-    "ba3d5797245e0878b7b53808a5845e94a706289aa07242dd4d45e032a10a27b6",
+    "699d87ee1de6061b57602eb276c7a1bfe70cac26213c1ad0aa73d498a28d8d55",
     "shared/assets/www/guard-rules.js"
    ],
    "www/img/bear_big.png": [
