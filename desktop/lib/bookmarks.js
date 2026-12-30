@@ -83,9 +83,47 @@ function readChrome(p) {
   for (const k of Object.keys(j.roots || {})) { const r = j.roots[k]; if (r && typeof r === 'object' && r.children) walk(r, 'Chrome › ' + (top[k] || r.name || k)); }
   return out;
 }
+// Firefox 關掉後 places.sqlite-wal 可能還留著（上次沒正常結束時），裡面是還沒寫回主檔的最新書籤：
+// 照 SQLite 的 WAL 格式把已完成的變更套回主檔內容再讀，不然會讀到舊資料
+function walMerge(db, wal) {
+  if (!wal || wal.length < 32) return db;
+  const magic = wal.readUInt32BE(0);
+  if (magic !== 0x377f0682 && magic !== 0x377f0683) return db;
+  const be = magic === 0x377f0683, ps = wal.readUInt32BE(8), salt1 = wal.readUInt32BE(16), salt2 = wal.readUInt32BE(20);
+  if (ps < 512 || ps > 65536) return db;
+  const rd = (b, o) => be ? b.readUInt32BE(o) : b.readUInt32LE(o);
+  const ck = (b, s0, s1) => { for (let i = 0; i + 8 <= b.length; i += 8) { s0 = (s0 + rd(b, i) + s1) >>> 0; s1 = (s1 + rd(b, i + 4) + s0) >>> 0; } return [s0, s1]; };
+  let [s0, s1] = ck(wal.subarray(0, 24), 0, 0);
+  if (s0 !== wal.readUInt32BE(24) || s1 !== wal.readUInt32BE(28)) return db;
+  const done = new Map(), pend = new Map(); let size = 0;
+  for (let o = 32; o + 24 + ps <= wal.length; o += 24 + ps) {
+    if (wal.readUInt32BE(o + 8) !== salt1 || wal.readUInt32BE(o + 12) !== salt2) break;
+    [s0, s1] = ck(wal.subarray(o, o + 8), s0, s1); [s0, s1] = ck(wal.subarray(o + 24, o + 24 + ps), s0, s1);
+    if (s0 !== wal.readUInt32BE(o + 16) || s1 !== wal.readUInt32BE(o + 20)) break;
+    pend.set(wal.readUInt32BE(o), o + 24);
+    const commit = wal.readUInt32BE(o + 4);
+    if (commit) { for (const [k, v] of pend) done.set(k, v); pend.clear(); size = commit; }
+  }
+  if (!size) return db;
+  const out = Buffer.alloc(size * ps); db.copy(out, 0, 0, Math.min(db.length, out.length));
+  for (const [pg, off] of done) if (pg >= 1 && pg <= size) wal.copy(out, (pg - 1) * ps, off, off + ps);
+  return out;
+}
 async function openFirefox(p) {
   const SQL = await sql();
-  return new SQL.Database(fs.readFileSync(p.file));
+  let buf = fs.readFileSync(p.file);
+  try { if (fs.existsSync(p.file + '-wal')) buf = walMerge(buf, fs.readFileSync(p.file + '-wal')); } catch (e) {}
+  return new SQL.Database(buf);
+}
+// 寫回主檔後，已套進去的 -wal、-shm 要拿掉，不然 Firefox 開啟時會再套一次舊的變更
+function dropWal(p) { for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(p.file + x); } catch (e) {} } }
+// Firefox 還開著嗎：看這個設定檔的 parent.lock 有沒有被鎖住，加上主程式（不算 Firefox 背景更新、預設瀏覽器檢查那些背景工作）
+function ffRunning(p) {
+  return new Promise(ok => {
+    if (!isWin) return ok(false);
+    try { const fd = fs.openSync(path.join(path.dirname(p.file), 'parent.lock'), 'r+'); fs.closeSync(fd); } catch (e) { if (e.code === 'EBUSY' || e.code === 'EPERM' || e.code === 'EACCES') return ok(true); }
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'firefox.exe' -and $_.CommandLine -notmatch '--backgroundtask|-contentproc|default-browser-agent' }).Count"], { windowsHide: true, timeout: 20000 }, (e, out) => ok(!e && parseInt(String(out).trim(), 10) > 0));
+  });
 }
 async function readFirefox(p) {
   const db = await openFirefox(p);
@@ -232,7 +270,7 @@ function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); re
 function backup(ps) {
   if (!backupDir) return;
   try { fs.mkdirSync(backupDir, { recursive: true }); } catch (e) {}
-  for (const p of ps) { try { fs.copyFileSync(p.file, path.join(backupDir, p.id.replace(/[:\\/]/g, '_') + '_' + stamp() + (p.browser === 'chrome' ? '.json' : '.sqlite'))); } catch (e) {} }
+  for (const p of ps) { const b = path.join(backupDir, p.id.replace(/[:\\/]/g, '_') + '_' + stamp() + (p.browser === 'chrome' ? '.json' : '.sqlite')); try { fs.copyFileSync(p.file, b); } catch (e) {} try { if (fs.existsSync(p.file + '-wal')) fs.copyFileSync(p.file + '-wal', b + '-wal'); } catch (e) {} }
 }
 function running(exe) {
   return new Promise(ok => {
@@ -262,7 +300,7 @@ async function apply(changes) {
       delete j.checksum; // 改過內容後舊的核對碼不對；拿掉後 Chrome 會自己重算
       fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
     } else {
-      if (await running('firefox.exe') || fs.existsSync(p.file + '-wal')) throw new Error('請先把 Firefox 全部關掉，再刪除或修改書籤');
+      if (await ffRunning(p)) throw new Error('請先把 Firefox 全部關掉，再刪除或修改書籤');
       backup([p]);
       const db = await openFirefox(p);
       try {
@@ -296,7 +334,7 @@ async function apply(changes) {
           }
         }
         db.run('COMMIT');
-        fs.writeFileSync(p.file, Buffer.from(db.export()));
+        fs.writeFileSync(p.file, Buffer.from(db.export())); dropWal(p);
       } catch (e) { try { db.run('ROLLBACK'); } catch (er) {} throw e; } finally { db.close(); }
     }
   }
@@ -342,7 +380,7 @@ async function organize(ids) {
       delete j.checksum;
       fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
     } else {
-      if (await running('firefox.exe') || fs.existsSync(p.file + '-wal')) throw new Error('請先把 Firefox 全部關掉，再整理書籤');
+      if (await ffRunning(p)) throw new Error('請先把 Firefox 全部關掉，再整理書籤');
       backup([p]);
       const db = await openFirefox(p);
       try {
@@ -388,7 +426,7 @@ async function organize(ids) {
           db.run('UPDATE moz_bookmarks SET lastModified = ?, syncChangeCounter = syncChangeCounter + 1 WHERE id = ?', [now, par]);
         }
         db.run('COMMIT');
-        fs.writeFileSync(p.file, Buffer.from(db.export()));
+        fs.writeFileSync(p.file, Buffer.from(db.export())); dropWal(p);
       } catch (e) { try { db.run('ROLLBACK'); } catch (er) {} throw e; } finally { try { db.close(); } catch (e) {} }
     }
   }
