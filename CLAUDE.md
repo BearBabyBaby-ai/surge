@@ -13,6 +13,7 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
 3. 電腦端（desktop/，Electron）：檔案總管、檔案分析（方塊圖，可分析本機與 Google 雲端硬碟，右鍵選單、多選、上傳雲端、移到雲端）、手機（USB／同網路連線、投影、檔案共用、讓手機讀取這台電腦、清除手機全部 App 暫存）。
    書籤檢查（Chrome、Firefox 書籤的危險、失效、異常、重複）；應用程式移除（desktop/lib/apps.js：列出已安裝程式與市集 App → 執行它自己的解除安裝 → 找殘留資料夾、捷徑、登錄、排程 → 檔案丟資源回收筒、登錄先備份到 userData/app-removal-backups）。
    書籤檢查 Firefox（電腦 1.0.42 起）：判斷 Firefox 開著用設定檔 parent.lock 是否被鎖＋主程式（不算 --backgroundtask 背景更新等背景工作）；殘留的 places.sqlite-wal 照 SQLite WAL 格式套回再讀寫，寫回後刪掉 -wal、-shm。
+   電腦 1.0.43 起（作者要的）：刪除、修改、整理 Firefox 書籤前直接把 Firefox 全部關掉（包含背景）：taskkill 先正常關、8 秒沒關掉再強制，關不掉才顯示請手動關。Chrome 照舊請使用者先關。
    投影用內附 adb 與 scrcpy-server 2.7（Apache 2.0），只看畫面不控制。
 4. 兩端互讀規格相同：手機 8686、電腦 8688、搜尋 UDP 8689；每次開啟產生 6 位數配對碼，只放記憶體，不寫進任何地方。
 5. 不在手機或電腦存使用者資料（檢視、排序偏好也只放記憶體）。唯一例外是 Google 雲端硬碟登入狀態（使用者同意）：

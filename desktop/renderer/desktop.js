@@ -854,9 +854,10 @@ function initBm(){
     else if(a==='del')bmApply([{key:x.key,action:'delete'}],'刪除這個書籤？',x.title);
     else if(a==='fix')bmApply([{key:x.key,action:'url',url:x.newUrl}],'改成新網址？',x.title+'：'+x.url+' 改成 '+x.newUrl,true);};
 }
+function bmCloseNote(br){return (br.includes('Chrome')?'請先關掉 Chrome。':'')+(br.includes('Firefox')?'Firefox 會自動全部關閉（包含背景）。':'');}
 async function bmOrganize(ids){
   const br=[...new Set(ids.map(i=>i.startsWith('chrome:')?'Chrome':'Firefox'))].join('、');
-  if(!await U.confirmBox('整理書籤？','同網域有 2 個以上的書籤，全部搬進書籤列上以網域命名的資料夾（例如 movieffm.net），原本的資料夾會被打散，搬空的資料夾會刪掉；只有 1 個的留在原處。請先關掉 '+br+'。整理前會先備份書籤檔'+(br.includes('Chrome')?'；Chrome 有開同步的話，其他裝置的書籤也會跟著改':'')+'。','整理',true))return;
+  if(!await U.confirmBox('整理書籤？','同網域有 2 個以上的書籤，全部搬進書籤列上以網域命名的資料夾（例如 movieffm.net），原本的資料夾會被打散，搬空的資料夾會刪掉；只有 1 個的留在原處。'+bmCloseNote(br)+'整理前會先備份書籤檔'+(br.includes('Chrome')?'；Chrome 有開同步的話，其他裝置的書籤也會跟著改':'')+'。','整理',true))return;
   const done=U.busy('整理書籤中…');
   try{const r=await api.bm_organize(ids);done();const m=r.moved?'搬動 '+U.num(r.moved)+' 個書籤，新增 '+U.num(r.made)+' 個網域資料夾，刪掉 '+U.num(r.removed)+' 個空資料夾。'+(bmRes?'書籤位置變了，要看最新位置再按一次開始檢查。':''):'沒有同網域 2 個以上的書籤。';
     const d=U.dialog('<h3>'+(r.moved?'整理好了':'不用整理')+'</h3><p>'+U.esc(m)+'</p><div class="acts"><button class="btn pri" data-a="ok">好</button></div>');d.node.querySelector('[data-a]').onclick=()=>d.close();}
@@ -892,7 +893,7 @@ function drawBm(){
 }
 async function bmApply(changes,title,msg,noDanger){
   const br=[...new Set(changes.map(c=>c.key.startsWith('chrome:')?'Chrome':'Firefox'))].join('、');
-  if(!await U.confirmBox(title,(msg?msg+'。':'')+'請先關掉 '+br+'。修改前會再備份一次書籤檔'+(br.includes('Chrome')?'；Chrome 有開同步的話，其他裝置的書籤也會跟著改':'')+'。',noDanger?'改':'刪除',!noDanger))return;
+  if(!await U.confirmBox(title,(msg?msg+'。':'')+bmCloseNote(br)+'修改前會再備份一次書籤檔'+(br.includes('Chrome')?'；Chrome 有開同步的話，其他裝置的書籤也會跟著改':'')+'。',noDanger?'改':'刪除',!noDanger))return;
   const done=U.busy('處理中…');
   try{const n=await api.bm_apply(changes);done();U.toast((noDanger?'已修改 ':'已刪除 ')+n+' 個書籤');
     const keys=new Set(changes.map(c=>c.key));

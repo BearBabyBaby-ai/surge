@@ -115,6 +115,17 @@ async function openFirefox(p) {
   try { if (fs.existsSync(p.file + '-wal')) buf = walMerge(buf, fs.readFileSync(p.file + '-wal')); } catch (e) {}
   return new SQL.Database(buf);
 }
+// 刪除、修改、整理 Firefox 書籤前直接把 Firefox 全部關掉（包含背景）：先正常關（Firefox 會存好分頁），8 秒內沒關掉再強制結束
+function killFirefox(force) { return new Promise(ok => execFile('taskkill', (force ? ['/F'] : []).concat(['/IM', 'firefox.exe', '/T']), { windowsHide: true }, () => ok())); }
+async function closeFirefox(p) {
+  if (!isWin) return;
+  const anyFf = () => new Promise(ok => execFile('tasklist', ['/FI', 'IMAGENAME eq firefox.exe', '/NH'], { windowsHide: true }, (e, out) => ok(!e && /firefox\.exe/i.test(out))));
+  if (!(await anyFf()) && !(await ffRunning(p))) return;
+  await killFirefox(false);
+  for (let i = 0; i < 16 && await anyFf(); i++) await new Promise(r => setTimeout(r, 500));
+  if (await anyFf()) { await killFirefox(true); await new Promise(r => setTimeout(r, 1500)); }
+  if (await ffRunning(p)) throw new Error('Firefox 關不掉，請手動把 Firefox 全部關掉再試一次');
+}
 // 寫回主檔後，已套進去的 -wal、-shm 要拿掉，不然 Firefox 開啟時會再套一次舊的變更
 function dropWal(p) { for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(p.file + x); } catch (e) {} } }
 // Firefox 還開著嗎：看這個設定檔的 parent.lock 有沒有被鎖住，加上主程式（不算 Firefox 背景更新、預設瀏覽器檢查那些背景工作）
@@ -300,7 +311,7 @@ async function apply(changes) {
       delete j.checksum; // 改過內容後舊的核對碼不對；拿掉後 Chrome 會自己重算
       fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
     } else {
-      if (await ffRunning(p)) throw new Error('請先把 Firefox 全部關掉，再刪除或修改書籤');
+      await closeFirefox(p);
       backup([p]);
       const db = await openFirefox(p);
       try {
@@ -380,7 +391,7 @@ async function organize(ids) {
       delete j.checksum;
       fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
     } else {
-      if (await ffRunning(p)) throw new Error('請先把 Firefox 全部關掉，再整理書籤');
+      await closeFirefox(p);
       backup([p]);
       const db = await openFirefox(p);
       try {
