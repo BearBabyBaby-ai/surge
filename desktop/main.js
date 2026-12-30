@@ -13,6 +13,7 @@ const U = require('./lib/updater');
 const BM = require('./lib/bookmarks');
 const AP = require('./lib/apps');
 const PV = require('./lib/private');
+const GD = require('./lib/guard');
 // 底層編號：main.js、lib、preload 有改就要加一（舊安裝檔就不會套用新畫面檔，要重下安裝檔）
 const NATIVE = (() => { try { return require('./package.json').surgeNative || 1; } catch (e) { return 1; } })();
 
@@ -63,12 +64,15 @@ app.whenReady().then(() => {
     return new Response('', { status: 404 });
   });
   createWindow();
+  // 防護：即時監看下載、桌面、文件與木馬藏匿點，發現確定惡意的檔案自動隔離
+  GD.init({ resolve: k => U.resolve(k), dataDir: path.join(app.getPath('userData'), 'guard'), notify: d => { if (win) win.webContents.send('guard:blocked', d); } });
+  setTimeout(() => { try { GD.start(); } catch (e) {} }, 5000);
   // 線上更新：開啟後檢查 GitHub 上的新畫面檔，下載驗證好才通知畫面
   setTimeout(async () => { try { const v = await U.check(NATIVE); if (v && win) win.webContents.send('update:ready', { version: v }); } catch (e) {} }, 4000);
   // 新版安裝檔：底層有改時背景下載、核對好才通知畫面（不按立即安裝的話，關掉 Surge 時自動安裝）
   setTimeout(async () => { try { const v = await U.checkInstaller(EDITION); if (v && win) win.webContents.send('installer:ready', { version: v }); } catch (e) {} }, 8000);
 });
-app.on('window-all-closed', async () => { await A.stopMirror(); S.stop(); U.installNow(false); app.quit(); });
+app.on('window-all-closed', async () => { try { GD.stop(); } catch (e) {} await A.stopMirror(); S.stop(); U.installNow(false); app.quit(); });
 
 const h = (name, fn) => ipcMain.handle(name, async (e, ...a) => fn(...a));
 
@@ -144,6 +148,15 @@ h('pv:pick', () => PV.pick(win));
 h('pv:open', p => shell.openPath(p));
 h('pv:remove', p => PV.remove(p));
 h('pv:mail', u => { if (String(u).startsWith('mailto:')) shell.openExternal(u); return true; });
+// ---------- 防護 ----------
+h('guard:scan', () => GD.scan());
+h('guard:act', (ids, mode) => GD.act(ids, mode === 'delete' ? 'delete' : 'quarantine'));
+h('guard:ports', () => GD.ports());
+h('guard:quarantine', () => GD.quarantine());
+h('guard:restore', id => GD.restore(id));
+h('guard:purge', id => GD.purge(id));
+h('guard:log', () => GD.log());
+h('guard:status', () => GD.status());
 h('pv:active', async on => { if (on) await A.stopMirror(); return true; });
 h('app:list', () => AP.list());
 h('app:uninstall', (id) => AP.uninstall(id));

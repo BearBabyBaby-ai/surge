@@ -56,3 +56,10 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    暱稱（電腦 1.0.35、手機 1.0.19 起）：第一次進私密要先取暱稱（最多 12 字，不能用防護字眼），好友、群組、邀請都只顯示暱稱，不送裝置名稱；設定可改，改了配對站即時通知好友。
    電腦端可把檔案、圖片直接拖進聊天室傳送（一次多個＝同一批），沒有路徑的圖檔（從瀏覽器等拖來）先存一份到 下載/Surge 再傳；拖文字或網址放進輸入框。
    私密連接中投影停用。手機橋接 pvDevice／pvSave／pvClose／pvRemove／pvMail，電腦 pv:* 在 desktop/main.js、desktop/lib/private.js。
+14. 問題檔案防護（2026/12/30 起，電腦 1.0.40（surgeNative 12）、手機 1.0.23）：偵測、阻擋、清除釣魚壓縮檔、偽裝檔、木馬、遠端控制與被偷開的通訊埠。
+   規則共用 shared/assets/www/guard-rules.js（LINE 木馬三個藏匿點、假稅務審查／稽查名單／「請電腦查閱」檔名、雙副檔名、Rainmeter DLL 側載、壓縮檔裡的 .img/.exe/.dll 等）；
+   電腦端 desktop/lib/guard.js：深度檢查排程、開機啟動、服務、WMI、程序、對外連線、開放的通訊埠、防火牆開放規則、遠端控制（木馬、AnyDesk 等、遠端桌面／協助／WinRM）、
+   暫存／ProgramData／AppData 近期與隱藏檔；有效數位簽章的不列。即時阻擋：監看 下載、桌面、文件 與木馬藏匿點，確定危險的直接隔離（userData/guard/quarantine）。
+   隔離、刪除、還原都在「防護」頁；關閉通訊埠用防火牆封鎖規則、遠端服務改成停用，都可還原；Surge 自己的程式與只聽本機的不列。
+   手機端（優化頁「問題檔案防護」）：檢查壓縮檔、安裝檔、下載、文件、LINE 收到的檔案（含 zip 內容）與遠端控制 App；開啟 Surge 自動檢查，確定危險的移到 內部儲存/.SurgeQuarantine。
+   手機看不到其他 App 的通訊埠，也不能在背景監看（要開 Surge 才檢查）。

@@ -237,3 +237,13 @@ table.ct tr[data-k].on th{box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)}
 .pv-ahead{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--ink)}
 .pv-aex{flex:1;min-height:0;display:flex;flex-direction:column}
 
+/* 防護 */
+.gu-live{display:flex;align-items:center;gap:8px;font-size:14px;padding:8px 14px;border-radius:16px;background:var(--g-l);color:var(--g-t)}
+.gu-row{align-items:flex-start}
+.gu-row .bm-tx{gap:3px}
+.gu-why{font-size:13px;color:var(--ink2);white-space:normal}
+.gu-q{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.78)}
+.gu-q .btn{height:32px;flex-shrink:0}
+.gu-ports{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.gu-ph{font-size:15px;color:var(--title)}
+.gu-ports td.gu-prog{word-break:break-all;font-size:13px}

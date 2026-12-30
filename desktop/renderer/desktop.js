@@ -27,7 +27,7 @@ const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:n
 
 // ---------- 分頁 ----------
 function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pg').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
-  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps(); if(p==='pv')initPv();}
+  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps(); if(p==='pv')initPv(); if(p==='guard'&&!guInit)initGuard();}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
 
 // ---------- 來源 ----------
@@ -909,7 +909,7 @@ const apSleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 // ---------- 私密（手機、電腦互通：好友、聊天、傳檔案） ----------
 let pvInit=false;
-async // 私密：聊天室的「相簿／檔案」，用檔案總管清單顯示（依日期分組，可多選複製、搬移到其他資料夾）
+// 私密：聊天室的「相簿／檔案」，用檔案總管清單顯示（依日期分組，可多選複製、搬移到其他資料夾）
 function pvAlbum(t,sub,list){
   const pg=$('#pg-pv');const w=U.el('<div class="pv-album"><div class="pv-ahead"><button class="btn out" data-a="x">‹ 回聊天</button><span class="ell">'+U.esc(t)+'｜'+U.esc(sub)+'</span></div><div class="pv-aex"></div></div>');
   pg.appendChild(w);list.forEach(e=>{e.loc=X.parentOf(e.path,'',SEP);});
@@ -1104,4 +1104,64 @@ async function apUpClick(e){
   U.toast(ok===targets.length?'更新好了':'更新好 '+ok+' 個，'+(targets.length-ok)+' 個沒更新（可能取消了或程式還開著）');
   apLoad();
 }
+// ---------- 防護：問題檔案、駭客檔案的偵測、阻擋、清除 ----------
+var guInit=false,GU={items:[],ports:[],sel:new Set(),busy:false,done:false};
+const guLv=l=>l==='bad'?'<span class="pill" style="background:var(--r-t);color:#fff">危險</span>':'<span class="pill" style="background:var(--o-t);color:#fff">可疑</span>';
+const guKind={file:'檔案',dir:'資料夾',task:'排程',run:'開機啟動',svc:'服務',wmi:'WMI 常駐',proc:'執行中程式',port:'通訊埠',fw:'防火牆',reg:'遠端功能',svcoff:'服務（已停用）'};
+const guDate=t=>{if(!t)return '';const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+function initGuard(){guInit=true;const pg=$('#pg-guard');
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0">'+
+    '<div class="panel glass bm-main"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+U.bubble('shield','r',34,18)+'問題檔案防護</h2>'+
+      '<span class="hint">深度檢查排程、開機啟動、服務、WMI 常駐、執行中程式、遠端控制、對外連線、開放的通訊埠，以及下載、桌面、文件、暫存、ProgramData、AppData 裡的檔案</span></div>'+
+      '<div class="gu-live" id="gu-live"></div>'+
+      '<div class="ap-tools"><button class="btn pri" id="gu-scan">立即深度檢查</button><button class="btn k-r" id="gu-bad" disabled>清除全部危險項目</button>'+
+        '<button class="btn k-o" id="gu-port" disabled>關閉通訊埠與遠端功能</button><button class="btn out" id="gu-q" disabled>隔離選取</button><button class="btn out" id="gu-d" disabled>刪除選取</button><span class="mut ap-sum" id="gu-sum"></span></div>'+
+      '<div class="bm-list" id="gu-list"><div class="ex-empty">按「立即深度檢查」開始檢查這台電腦</div></div></div>'+
+    '<div class="an-side"><div class="panel glass" style="flex:1;min-height:0"><h2>'+U.bubble('trash','o',30,16)+'隔離區</h2><span class="hint">隔離的檔案改名放在 Surge 自己的資料夾，不會被執行；確定沒問題可以還原</span><div class="ap-left" id="gu-qlist"></div></div>'+
+      '<div class="panel glass" style="flex:1;min-height:0"><h2>'+U.bubble('check','g',30,16)+'自動阻擋紀錄</h2><div class="ap-left" id="gu-log"></div></div></div></div>';
+  $('#gu-scan').onclick=guScan;
+  $('#gu-bad').onclick=()=>guAct(GU.items.filter(x=>x.level==='bad').map(x=>x.id),'quarantine');
+  $('#gu-q').onclick=()=>guAct([...GU.sel],'quarantine');
+  $('#gu-port').onclick=async()=>{const l=GU.items.filter(x=>x.kind==='port'||x.kind==='fw'||x.kind==='reg');if(await U.confirmBox('關閉 '+l.length+' 個通訊埠與遠端功能','用 Windows 防火牆擋住外面連進來、關掉遠端桌面／遠端協助／遠端管理，偷開通訊埠的程式會一起隔離；Surge 自己投影、私密、更新用的連線不受影響。關閉的項目都在隔離區，可以還原。會跳出 Windows 權限確認。','關閉'))guAct(l.map(x=>x.id),'quarantine');};
+  $('#gu-d').onclick=async()=>{if(await U.confirmBox('永久刪除 '+GU.sel.size+' 項','刪除後無法還原；不確定的話建議用「隔離」。','永久刪除',true))guAct([...GU.sel],'delete');};
+  $('#gu-list').addEventListener('click',async e=>{const r=e.target.closest('.gu-row');if(!r)return;const id=r.dataset.id;const a=e.target.closest('[data-a]');
+    if(a&&a.dataset.a==='q')return guAct([id],'quarantine');
+    if(a&&a.dataset.a==='d'){if(await U.confirmBox('永久刪除','刪除後無法還原。','永久刪除',true))guAct([id],'delete');return;}
+    if(a&&a.dataset.a==='loc'){const it=GU.items.find(x=>x.id===id);if(it)api.fs_reveal(it.exe||it.path).catch(()=>{});return;}
+    if(GU.sel.has(id))GU.sel.delete(id);else GU.sel.add(id);guDraw();});
+  $('#gu-qlist').addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(!a)return;const id=a.closest('[data-qid]').dataset.qid;
+    try{if(a.dataset.a==='r'){if(!await U.confirmBox('還原這個項目','還原後會放回原本位置，可能再次執行。確定它沒有問題才還原。','還原'))return;await api.guard_restore(id);U.toast('已還原');}
+      else{if(!await U.confirmBox('永久刪除','從隔離區刪除後無法還原。','永久刪除',true))return;await api.guard_purge(id);}}catch(er){U.toast(er.message);}guSide();});
+  guLive();guSide();
+}
+async function guLive(){let s={on:false,dirs:[]};try{s=await api.guard_status();}catch(e){}
+  $('#gu-live').innerHTML=s.on?U.ic('shield','var(--g-t)',18)+'<span>即時阻擋開啟中：Surge 開著時監看「'+s.dirs.map(d=>U.esc(d.split(/[\\/]/).pop())).join('、')+'」與木馬藏匿點，釣魚壓縮檔、偽裝檔、木馬檔一出現就自動隔離</span>':'<span class="mut">即時阻擋沒有啟動</span>';}
+async function guSide(){
+  let q=[],lg=[];try{q=await api.guard_quarantine();}catch(e){}try{lg=await api.guard_log();}catch(e){}
+  $('#gu-qlist').innerHTML=q.length?q.map(x=>'<div class="gu-q" data-qid="'+U.esc(x.id)+'"><span class="bm-tx"><span class="ell">'+U.esc(x.name)+'</span><span class="ell mut">'+U.esc(guDate(x.time)+'｜'+x.orig)+'</span></span>'+(x.noRestore?'':'<button class="btn out" data-a="r">還原</button>')+'<button class="btn k-r" data-a="p">刪除</button></div>').join(''):'<div class="ex-empty">隔離區是空的</div>';
+  $('#gu-log').innerHTML=lg.length?lg.slice(0,100).map(x=>'<div class="gu-q"><span class="bm-tx"><span class="ell">'+U.esc(x.name)+'</span><span class="ell mut">'+U.esc(guDate(x.time)+'｜'+(x.ok?'已自動隔離':'需要到這裡按清除')+'｜'+x.why)+'</span></span></div>').join(''):'<div class="ex-empty">還沒有自動阻擋過檔案</div>';
+}
+async function guScan(){if(GU.busy)return;GU.busy=true;GU.sel.clear();$('#gu-scan').disabled=true;
+  $('#gu-list').innerHTML='<div class="o-load"><span class="spin"></span>深度檢查中…排程、開機啟動、服務、程序、連線與檔案都會看，約需一到數分鐘</div>';$('#gu-sum').textContent='';
+  try{GU.items=await api.guard_scan();GU.ports=await api.guard_ports().catch(()=>[]);GU.done=true;}catch(er){$('#gu-list').innerHTML='<div class="ex-empty">'+U.esc(er.message)+'</div>';GU.items=[];}
+  GU.busy=false;$('#gu-scan').disabled=false;guDraw();}
+function guDraw(){const l=GU.items.slice().sort((a,b)=>(a.level===b.level?0:a.level==='bad'?-1:1));
+  const nb=l.filter(x=>x.level==='bad').length;
+  $('#gu-sum').textContent=GU.done?(l.length?'危險 '+nb+' 項、可疑 '+(l.length-nb)+' 項':''):'';
+  $('#gu-bad').disabled=!nb||GU.busy;$('#gu-port').disabled=!l.some(x=>x.kind==='port'||x.kind==='fw'||x.kind==='reg')||GU.busy;$('#gu-q').disabled=$('#gu-d').disabled=!GU.sel.size||GU.busy;
+  if(!GU.done)return;
+  $('#gu-list').innerHTML=(l.length?l.map(x=>'<div class="gu-row bm-row'+(GU.sel.has(x.id)?' sel':'')+'" data-id="'+U.esc(x.id)+'"><span class="bm-ck" style="border-color:var(--teal);'+(GU.sel.has(x.id)?'background:var(--teal)':'')+'">'+(GU.sel.has(x.id)?U.ic('check','#fff',14,3):'')+'</span>'+guLv(x.level)+
+    '<span class="bm-tx"><span class="ell">'+U.esc(x.name)+'</span><span class="ell mut">'+U.esc((guKind[x.kind]||'')+'｜'+(x.exe&&x.exe!==x.path?x.exe:x.path))+'</span><span class="gu-why">'+U.esc(x.why)+'</span></span>'+
+    '<span class="ap-dt">'+U.esc(guDate(x.date))+'</span><span class="bm-acts">'+(x.kind==='file'||x.kind==='dir'||x.kind==='proc'?'<button class="btn out" data-a="loc">位置</button>':'')+(x.kind==='port'||x.kind==='fw'||x.kind==='reg'?'<button class="btn k-o" data-a="q">關閉</button>':'<button class="btn out" data-a="q">隔離</button><button class="btn k-r" data-a="d">刪除</button>')+'</span></div>').join('')
+    :'<div class="ex-empty">'+U.ic('shield','var(--g-t)',40)+'<br>沒有發現問題檔案、駭客程式或被偷開的通訊埠</div>')+guPorts();}
+function guPorts(){const P=GU.ports||[];if(!P.length)return '';const st={ok:['正常','g'],high:['高風險','o'],bad:['被偷開','r'],check:['檢查中','k']};
+  return '<div class="gu-ports"><div class="gu-ph">開放中的通訊埠（'+P.length+' 個）</div><table class="ct"><thead><tr><th>通訊埠</th><th>位址</th><th>程式</th><th>狀態</th></tr></thead><tbody>'+
+    P.map(r=>{const k=st[r.state]||st.ok;return '<tr><td>'+r.port+'</td><td>'+U.esc(r.addr)+'</td><td class="gu-prog">'+U.esc(r.prog||'系統')+(r.path?'<br><span class="mut">'+U.esc(r.path)+'</span>':'')+'</td><td><span class="pill" style="background:var(--'+k[1]+'-t);color:#fff">'+k[0]+'</span></td></tr>';}).join('')+'</tbody></table></div>';}
+async function guAct(ids,mode){if(!ids.length)return;GU.busy=true;guDraw();const d=U.busy(mode==='delete'?'刪除中…':'隔離中…（需要系統管理員的項目會跳出 Windows 權限確認）');
+  try{const r=await api.guard_act(ids,mode);GU.items=GU.items.filter(x=>!r.done.includes(x.id));r.done.forEach(i=>GU.sel.delete(i));
+    U.toast((mode==='delete'?'已刪除 ':'已隔離 ')+r.done.length+' 項'+(r.fail.length?'，'+r.fail.length+' 項沒成功：'+r.fail[0].msg:''));}catch(er){U.toast(er.message);}finally{d();}
+  GU.busy=false;guDraw();guSide();}
+// 即時阻擋：自動隔離後通知
+api.on('guard:blocked',d=>{U.toast((d.ok?'已自動阻擋並隔離：':'發現病毒檔，請到「防護」清除：')+d.name);if(guInit)guSide();});
+
 })();

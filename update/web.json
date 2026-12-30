@@ -1,15 +1,15 @@
 {
  "desktop": {
-  "native": 11,
-  "version": "1.0.39",
+  "native": 12,
+  "version": "1.0.40",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
-   "renderer/desktop.css": "ea550c3c51bd33425d0e47e6b62bdf74e69a2b9fc638078a2749b6a2d5ea8f2e",
-   "renderer/desktop.js": "64475512e7a5dafbabde52b0a075658ff9da8b6544b3bd6697e6260139238e85",
-   "renderer/index.html": "2fd0fd6feaf09c87888d090f29e31ab3636129600be6a18b2443f1d3ccd06993",
+   "renderer/desktop.css": "097fa3b82f549b6b48866d82b57081045d7dda3a787bd0f2597765699756aad2",
+   "renderer/desktop.js": "fd2dc25cee1d5a60a4c6daf3afece7255589231a29ce9620cb171f4c35454336",
+   "renderer/index.html": "04c8e145fe5071753fac551b625b27e9cd4db3f3aafe5b7cb1757706c6009e0e",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",
@@ -124,6 +124,7 @@
    "shared/fonts/files/huninn-vietnamese-400-normal.woff2": "65a388d1a7731a5460f2bf86b727b4c546e307fdfb01d7be36ccaf9edb08c96d",
    "shared/fonts/huninn.css": "1a0ebf549da80be1fc6cdf0e6fda4d82fa2b4abd72b3d4f61b30a41f7b76dc08",
    "shared/gdrive.js": "efb0e752a48e2599ba31d76fdbe2b19d9a1d85dce6dc4eab1f003ac02019b3cd",
+   "shared/guard-rules.js": "ba3d5797245e0878b7b53808a5845e94a706289aa07242dd4d45e032a10a27b6",
    "shared/img/bear_big.png": "5523252fac0b942985c2c6a0611011f62f30ce23198af91c1eec3b0689b4c209",
    "shared/img/bear_bl.png": "156938f1b055e181be0ccf34e6e7e0c9755a5665fa6e6bc6b0fba2f05b128f09",
    "shared/img/bear_br.png": "49051aefa489c4f55d292e156367259eec2b7843bfce747875419522d3278dc4",
@@ -137,7 +138,7 @@
    "shared/private.js": "8d3a4bd1b60639b276c8ccb0958a53268e1d95c6ebf1cd6886215c8105627f04",
    "shared/surge.css": "cb47625a1d3e0846a5e1b0714c0451161e3c4b0ac60629c1eab68ba383d9b2d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
-   "shared/ui.js": "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
+   "shared/ui.js": "8d3d7c437aa08762b96237f116136d62b448e7db6c8f1577382ed2c92660f5d6",
    "shared/vendor/LICENSES.txt": "e3b9070f7022944241597b6e84c0997d68a7da234dd6c6e8640a07a1c16f3c26",
    "shared/vendor/nsfw/group1-shard1of1.min.js": "ef2e0a63f7d2c4960b37b024b669313f65d3c45cd59e9042636c55b39de53517",
    "shared/vendor/nsfw/model.min.js": "c32f104fd562b08cdff5ed69dfe1209643afa47e792fb12751d2949aa61a397a",
@@ -147,18 +148,18 @@
  },
  "phone": {
   "native": 3,
-  "version": "1.0.22",
+  "version": "1.0.23",
   "files": {
    "www/index.html": [
-    "6a459410378b1b9adb2c568db05efe73f7e85fe5b0ff9b115b27be77e356f99b",
+    "1f656a7b9a2760bb787b403e9b25e73fee02256ce8e5b4c25da58cd8a33bfa4a",
     "android/app/src/main/assets/www/index.html"
    ],
    "www/phone.css": [
-    "344e37fc3684f9baf38467523df3cadeb7cf9d756e0f0a86ea8252ea1112ee8a",
+    "f2907f687ae2c71bd8d99f126093dc6f60f93a3878a548ddb1ec46c56896b838",
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "8dc2da0d59ddbd2688024f79d1b2dff02d9e357acc019026e5dc5eda2cc83c93",
+    "3673e59c3462805f72c418c7367853d9082306190eddce688d5c2e7dfedf641d",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
@@ -613,6 +614,10 @@
     "efb0e752a48e2599ba31d76fdbe2b19d9a1d85dce6dc4eab1f003ac02019b3cd",
     "shared/assets/www/gdrive.js"
    ],
+   "www/guard-rules.js": [
+    "ba3d5797245e0878b7b53808a5845e94a706289aa07242dd4d45e032a10a27b6",
+    "shared/assets/www/guard-rules.js"
+   ],
    "www/img/bear_big.png": [
     "5523252fac0b942985c2c6a0611011f62f30ce23198af91c1eec3b0689b4c209",
     "shared/assets/www/img/bear_big.png"
@@ -666,7 +671,7 @@
     "shared/assets/www/treemap.js"
    ],
    "www/ui.js": [
-    "31f32dbfd1635c2d952d68fa4d880769654ab128e6ba7ca6dd67788a9c234ac8",
+    "8d3d7c437aa08762b96237f116136d62b448e7db6c8f1577382ed2c92660f5d6",
     "shared/assets/www/ui.js"
    ],
    "www/vendor/LICENSES.txt": [

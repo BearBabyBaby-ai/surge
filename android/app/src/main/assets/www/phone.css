@@ -106,3 +106,14 @@
 .viewer .v-nav{width:52px;height:44px;border-radius:999px;border:1.5px solid rgba(150,115,80,.3);background:#fff;font-size:26px;line-height:1;color:var(--ink2)}
 .viewer .v-nav:disabled{opacity:.35}
 .viewer .v-count{font-size:14px;color:var(--ink2);min-width:70px;text-align:center}
+/* 問題檔案防護 */
+.gu-it{gap:6px}
+.gu-it.sel{outline:2px solid var(--teal)}
+.gu-h{display:flex;align-items:center;gap:8px}
+.gu-n{flex:1;min-width:0;word-break:break-all;font-size:15px}
+.gu-p{font-size:12px;word-break:break-all}
+.gu-w{font-size:13px;color:var(--r-t)}
+.gu-b{display:flex;gap:8px;justify-content:flex-end}
+.gu-b .btn{height:36px;padding:0 14px}
+.gu-qi{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line,rgba(0,0,0,.06))}
+.gu-qi .btn{height:34px;padding:0 12px;flex-shrink:0}

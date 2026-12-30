@@ -187,6 +187,7 @@ function optScreen(){
      '<div class="bigbtns"><button class="bigbtn a" data-a="boost"><span class="bi">'+U.ic('bolt','#0f6f5f',20)+'</span>一鍵加速</button><button class="bigbtn b" data-a="clean"><span class="bi">'+U.ic('trash','#b45a12',20)+'</span>清除暫存</button></div>'+
      '<div class="card glass"><div class="ttl"><span>清除暫存項目</span><span class="pill k-g">保留登入帳號</span></div><div class="tiles2" id="o-tiles"></div>'+
      '<span class="note">只清暫存檔，不動帳號登入資料與 App 設定。全部 App 暫存需連上電腦時清除。</span><div id="o-usage"></div></div>'+
+     '<button class="lrow glass" style="background:var(--r-l)" data-a="guard">'+U.bubble('shield','r',34,18)+'<span class="t1" id="o-gu1">問題檔案防護</span><span id="o-gu2" style="font-size:14px;color:var(--r-t)"></span></button>'+
      '<div class="card glass"><span style="font-size:16px">大型與重複檔案</span>'+
        '<button class="lrow" style="background:var(--p-l)" data-a="big">'+U.bubble('big','p',34,18)+'<span class="t1" id="o-big1">大型檔案｜超過 500 MB｜計算中…</span><span id="o-big2" style="font-size:14px;color:var(--p-t)"></span></button>'+
        '<button class="lrow" style="background:var(--c-l)" data-a="dup">'+U.bubble('dup','c',34,18)+'<span class="t1" id="o-dup1">重複檔案｜內容相同｜計算中…</span><span id="o-dup2" style="font-size:14px;color:var(--c-t)"></span></button>'+
@@ -225,6 +226,7 @@ function optScreen(){
       if(!await U.confirmBox('清除暫存 '+U.size(tot)+'？',msg,'清除'))return;
       const done=U.busy('清除中…');try{const r=await call('cacheClean');done();U.toast('已清除 '+U.size(r.freed)+(r.empty?'，刪除 '+r.empty+' 個空資料夾':''));loadScan();}catch(er){done();U.toast(er.message);}
     }
+    else if(k==='guard')push(guardScreen());
     else if(k==='usage')call('reqUsage');
     else if(k==='big'){if(!big){U.toast('還在計算');return;}openExplorer('大型檔案',U.num(big.length)+' 個',listSource('大型檔案',async()=>{big=await call('bigFiles');return big.map(e=>Object.assign(e,{loc:e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存')}));}),{view:'content',prefsKey:'big',after:x=>{x.pref.sort='size';x.pref.dir=-1;x.svLabels();x.render();}});}
     else if(k==='dup'){if(!dup){U.toast('還在計算');return;}openExplorer('重複檔案',U.num(dup.length)+' 組',listSource('重複檔案',async()=>{dup=await call('dupFiles');return dupList();}),{view:'content',prefsKey:'dup',after:x=>{x.pref.sort='size';x.pref.dir=-1;x.svLabels();x.render();}});}
@@ -236,6 +238,85 @@ function optScreen(){
     if(t==='appCache'){push(appsScreen('cache'));return;}
     const lab={thumbs:'縮圖快取',residual:'移除 App 後殘留檔',empty:'空資料夾'}[t];
     openExplorer(lab,'',listSource(lab,()=>call('cacheList',{kind:t})),{view:'content',prefsKey:'cache'});
+  }
+  return s;
+}
+
+// ---------- 問題檔案防護（手機）：釣魚壓縮檔、偽裝副檔名、病毒安裝檔、遠端控制 App；隔離、刪除、還原 ----------
+const GR=window.SGuardRules, QDIR=ROOT+'/.SurgeQuarantine';
+const RC_APPS=[[/^com\.anydesk\./,'AnyDesk'],[/^com\.teamviewer\./,'TeamViewer'],[/^com\.rustdesk\.|^com\.carriez\.flutter_hbb/,'RustDesk'],[/airdroid/,'AirDroid'],[/^com\.splashtop\./,'Splashtop'],[/^com\.realvnc\.|droidvnc|vncserver/,'VNC'],[/^com\.remotepc\./,'RemotePC'],[/screenconnect|connectwise/,'ScreenConnect'],[/^com\.zoho\.assist/,'Zoho Assist'],[/sunlogin|^com\.oray\./,'向日葵'],[/todesk/,'ToDesk'],[/ultraviewer/,'UltraViewer'],[/^com\.netsupport/,'NetSupport'],[/supremo/,'Supremo'],[/dwservice|dwagent/,'DWService'],[/getscreen/,'Getscreen'],[/^com\.mobizen\.|rsupport/,'RSupport 遠端'],[/^com\.awesun|aweray/,'AweSun']];
+let guLast=null;
+async function guReadZip(f){try{const n=Math.min(f.size,70000);const r=await fetch('/file?path='+encodeURIComponent(f.path),{headers:{Range:'bytes='+(f.size-n)+'-'+(f.size-1)}});if(r.status!==206&&f.size>n)return null;let tail=await r.arrayBuffer();if(tail.byteLength>n)tail=tail.slice(tail.byteLength-n);
+  let z=GR.zipNames(tail,f.size);if(z&&z.need){const r2=await fetch('/file?path='+encodeURIComponent(f.path),{headers:{Range:'bytes='+z.need[0]+'-'+(z.need[0]+z.need[1]-1)}});if(r2.status!==206)return null;z=GR.zipNames(tail,f.size,await r2.arrayBuffer());}return Array.isArray(z)?z:null;}catch(e){return null;}}
+async function guScan(prog){
+  const out=[],seen=new Set();const add=x=>{if(seen.has(x.id))return;seen.add(x.id);out.push(x);};
+  const files=new Map();const put=l=>(l||[]).forEach(f=>{if(!f.dir&&!f.path.startsWith(QDIR))files.set(f.path,f);});
+  prog&&prog('檢查壓縮檔與安裝檔…');
+  for(const c of ['zip','apk'])try{const r=await call('category',{cat:c});put(r.list||r);}catch(e){}
+  prog&&prog('檢查下載、文件與 LINE 收到的檔案…');
+  for(const d of ['/Download','/Documents','/Android/media/jp.naver.line.android','/Pictures/LINE','/Movies/LINE','/DCIM/LINE'])try{put(await call('search',{path:ROOT+d,q:'.'}));}catch(e){}
+  let i=0;
+  for(const f of files.values()){
+    if(++i%40===0)prog&&prog('檢查檔案 '+i+'／'+files.size);
+    let r=GR.checkName(f.name,{dl:true,size:f.size,phone:true});
+    if((!r||r.level!=='bad')&&/\.zip$/i.test(f.name)&&f.size<300*1024*1024){const names=await guReadZip(f);if(names){const r2=GR.checkInside(f.name,names);if(r2&&(!r||r2.level==='bad'))r=r2;}}
+    if(r)add({id:'file:'+f.path,kind:'file',level:r.level,name:f.name,why:r.why,path:f.path,size:f.size,date:f.mtime});
+  }
+  prog&&prog('檢查已安裝的 App…');
+  try{const a=await call('apps');(a.list||[]).forEach(p=>{if(p.self)return;const m=RC_APPS.find(x=>x[0].test(p.pkg));if(m)add({id:'app:'+p.pkg,kind:'app',level:'sus',name:'遠端控制 App：'+(p.name||m[1]),why:'別人可以遠端看到並操控這支手機（詐騙集團常要求安裝），不是你自己要用的就移除',path:p.pkg,date:p.installed});});}catch(e){}
+  out.sort((a,b)=>(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||(b.date||0)-(a.date||0));
+  return out;
+}
+async function guIndex(){try{const r=await fetch('/file?path='+encodeURIComponent(QDIR+'/index.txt')+'&t='+Date.now());if(!r.ok)return [];const j=JSON.parse(await r.text());return Array.isArray(j)?j:[];}catch(e){return [];}}
+async function guSaveIndex(l){await call('saveNote',{path:QDIR+'/index.json',text:JSON.stringify(l)});}
+async function guEnsureQ(){try{const l=await call('list',{path:ROOT,hidden:true});if((l.list||l).some(f=>f.path===QDIR))return;}catch(e){}await call('mkdir',{dir:ROOT,name:'.SurgeQuarantine'});}
+async function guQuarantine(items){
+  await guEnsureQ();const idx=await guIndex();const ok=[],fail=[];
+  for(const x of items){try{const d=await call('mkdir',{dir:QDIR,name:'q'+Date.now()});await call('move',{paths:[x.path],dest:d});const np=d+'/'+x.name;await call('rename',{path:np,name:x.name+'.surge隔離'});idx.unshift({id:d.split('/').pop(),name:x.name,orig:x.path,why:x.why,time:Date.now(),q:np+'.surge隔離',dir:d});ok.push(x);}catch(e){fail.push(x.name+'：'+e.message);}}
+  await guSaveIndex(idx);return {ok,fail};
+}
+async function guRestore(it){const dir=it.orig.slice(0,it.orig.lastIndexOf('/'));await call('rename',{path:it.q,name:it.name});await call('move',{paths:[it.dir+'/'+it.name],dest:dir});try{await call('delete',{paths:[it.dir]});}catch(e){}const idx=(await guIndex()).filter(x=>x.id!==it.id);await guSaveIndex(idx);}
+async function guPurge(it){try{await call('delete',{paths:[it.dir]});}catch(e){}const idx=(await guIndex()).filter(x=>x.id!==it.id);await guSaveIndex(idx);}
+// 開啟 Surge 時自動檢查：確定的危險檔（釣魚壓縮檔、偽裝檔、病毒安裝檔）直接隔離
+async function guAuto(){try{await refreshPerm();if(!perm.allFiles)return;const l=await guScan();guLast=l;const bad=l.filter(x=>x.level==='bad'&&x.kind==='file');if(bad.length){const r=await guQuarantine(bad);if(r.ok.length)U.toast('已自動阻擋並隔離 '+r.ok.length+' 個問題檔案（'+r.ok[0].name+(r.ok.length>1?' 等':'')+'）');guLast=l.filter(x=>!r.ok.includes(x));}
+  const n=guLast.length,a=$('#o-gu2');if(a)a.textContent=n?n+' 項':'安全';}catch(e){}}
+function guardScreen(){
+  let el,items=guLast,sel=new Set(),busy=false;
+  const s={title:'問題檔案防護',sub:'',mount:e=>{el=e;draw();if(!items)scan();else loadQ();},resume:()=>{scan();}};
+  const lv=l=>l==='bad'?'<span class="pill" style="background:var(--r-t);color:#fff">危險</span>':'<span class="pill" style="background:var(--o-t);color:#fff">可疑</span>';
+  function draw(){
+    el.innerHTML='<div class="page">'+
+      '<div class="card glass"><span class="note">檢查壓縮檔、安裝檔、下載、文件與 LINE 收到的檔案（含壓縮檔裡面），以及已安裝的遠端控制 App。開啟 Surge 時會自動檢查，確定危險的檔案直接隔離。手機看不到其他 App 開的通訊埠，通訊埠在電腦端檢查。</span>'+
+      '<div class="grid3b"><button class="btn k-g" data-a="scan" style="height:42px">重新檢查</button><button class="btn k-o" data-a="q" style="height:42px">隔離選取</button><button class="btn k-r" data-a="d" style="height:42px">刪除選取</button></div></div>'+
+      '<div id="gu-l"></div><div class="card glass"><span style="font-size:16px">隔離區</span><div id="gu-q"></div></div></div>';
+    el.querySelector('.page').addEventListener('click',onClick);list();
+  }
+  function list(){const b=el.querySelector('#gu-l');if(!b)return;
+    if(!items){b.innerHTML='<div class="card glass"><span class="note" id="gu-p">檢查中…</span></div>';return;}
+    const nb=items.filter(x=>x.level==='bad').length;setSub(s,items.length?'危險 '+nb+'、可疑 '+(items.length-nb):'沒有問題');
+    b.innerHTML=items.length?items.map(x=>'<div class="card glass gu-it'+(sel.has(x.id)?' sel':'')+'" data-id="'+U.esc(x.id)+'"><div class="gu-h"><span class="chk" style="'+(sel.has(x.id)?'background:var(--teal);border-color:var(--teal)':'')+'">'+(sel.has(x.id)?U.ic('check','#FFFFFF',14,3):'')+'</span>'+lv(x.level)+'<span class="gu-n">'+U.esc(x.name)+'</span></div>'+
+      '<span class="mut gu-p">'+U.esc(x.kind==='app'?x.path:x.path.replace(ROOT,'內部儲存'))+(x.size?'｜'+U.size(x.size):'')+(x.date?'｜'+U.dt(x.date):'')+'</span><span class="gu-w">'+U.esc(x.why)+'</span>'+
+      '<div class="gu-b">'+(x.kind==='app'?'<button class="btn k-r" data-x="u">移除 App</button>':'<button class="btn k-o" data-x="q">隔離</button><button class="btn k-r" data-x="d">刪除</button>')+'</div></div>').join('')
+      :'<div class="card glass" style="align-items:center">'+U.ic('shield','var(--g-t)',40)+'<span>沒有發現問題檔案或遠端控制 App</span></div>';}
+  async function loadQ(){const q=await guIndex();const b=el.querySelector('#gu-q');if(!b)return;
+    b.innerHTML=q.length?q.map(it=>'<div class="gu-qi" data-q="'+U.esc(it.id)+'"><span class="gu-n">'+U.esc(it.name)+'<br><span class="mut" style="font-size:12px">'+U.dt(it.time)+'｜'+U.esc(it.orig.replace(ROOT,'內部儲存'))+'</span></span><button class="btn out" data-r="r">還原</button><button class="btn k-r" data-r="p">刪除</button></div>').join(''):'<span class="note">隔離區是空的</span>';
+    b._q=q;}
+  async function scan(){if(busy)return;busy=true;items=null;sel.clear();list();try{items=await guScan(t=>{const p=el.querySelector('#gu-p');if(p)p.textContent=t;});guLast=items;}catch(e){items=[];U.toast(e.message);}busy=false;list();loadQ();const a=$('#o-gu2');if(a)a.textContent=items.length?items.length+' 項':'安全';}
+  async function act(l,mode){l=l.filter(x=>x.kind==='file');if(!l.length)return;
+    if(mode==='d'&&!await U.confirmBox('刪除 '+l.length+' 個問題檔案？','刪除後無法還原；不確定的話用「隔離」。','刪除'))return;
+    const done=U.busy(mode==='d'?'刪除中…':'隔離中…');let ok=[],fail=[];
+    try{if(mode==='d'){await call('delete',{paths:l.map(x=>x.path)});ok=l;}else{const r=await guQuarantine(l);ok=r.ok;fail=r.fail;}}catch(e){fail=[e.message];}
+    done();items=items.filter(x=>!ok.includes(x));ok.forEach(x=>sel.delete(x.id));guLast=items;list();loadQ();
+    U.toast((mode==='d'?'已刪除 ':'已隔離 ')+ok.length+' 個'+(fail.length?'，'+fail.length+' 個失敗：'+fail[0]:''));}
+  async function onClick(e){
+    const r=e.target.closest('[data-r]');if(r){const id=r.closest('[data-q]').dataset.q;const it=(el.querySelector('#gu-q')._q||[]).find(x=>x.id===id);if(!it)return;
+      if(r.dataset.r==='r'){try{await guRestore(it);U.toast('已還原 '+it.name);}catch(er){U.toast(er.message);}}else if(await U.confirmBox('永久刪除 '+it.name+'？','刪除後無法還原。','刪除')){await guPurge(it);U.toast('已刪除');}loadQ();return;}
+    const x=e.target.closest('[data-x]');const card=e.target.closest('[data-id]');const it=card&&items&&items.find(y=>y.id===card.dataset.id);
+    if(x&&it){if(x.dataset.x==='u'){call('uninstall',{pkg:it.path});return;}act([it],x.dataset.x);return;}
+    if(card&&it){sel.has(it.id)?sel.delete(it.id):sel.add(it.id);list();return;}
+    const a=e.target.closest('[data-a]');if(!a)return;
+    if(a.dataset.a==='scan')scan();
+    else{const l=items?items.filter(y=>sel.has(y.id)):[];if(!l.length){U.toast('先點選要處理的項目');return;}if(l.some(y=>y.kind==='app'))U.toast('遠端控制 App 要按「移除 App」');act(l,a.dataset.a);}
   }
   return s;
 }
@@ -550,6 +631,7 @@ async function boot(){
     stack=[];push(perm.allFiles?explorerScreen('選擇檔案','',phoneSource(ROOT),{}):{title:'Surge',sub:'',mount:(el,scr)=>{scr.resume=permCard(el,()=>location.reload());}});return;}
   switchTab(li.path?'files':'opt');
   pvBoot().catch(()=>{});
+  setTimeout(guAuto,3000);
   if(li.path)openExplorer('檔案管理','',phoneSource(ROOT),{path:li.path});
 }
 // 線上更新：新的畫面檔已下載好
