@@ -73,8 +73,27 @@ function phoneSource(){
       let n=0;xferStart('手機→電腦',sel);
       try{for(const e of sel){xferName(e.name,sel.length,n);await api.phone_download(L.base+'/api/file?path='+enc(e.path),L.code,dest,e.name);n++;}U.toast('已存 '+n+' 個檔案到電腦');}catch(er){U.toast(er.message);}xferEnd();}},
       {label:'上傳雲端',k:'o',need:'file',run:sel=>cloudUpload(sel,L)}]});
-  s.drop=async(files,dir)=>{let n=0;xferStart('電腦→手機',files.map(f=>({name:f.split(/[\\/]/).pop()})));for(const f of files){xferName(f.split(/[\\/]/).pop(),files.length,n);await api.phone_upload(L.base,L.code,dir,f);n++;}xferEnd();U.toast('已傳 '+n+' 個檔案到手機');};
+  s.drop=async(files,dir)=>{let n=0,err=null;xferStart('電腦→手機',files.map(f=>({name:f.split(/[\\/]/).pop()})));
+    try{for(const f of files){const nm=f.split(/[\\/]/).pop();xferName(nm,files.length,n);await phoneUp(L,dir,f,nm);n++;}}catch(er){err=er;}
+    finally{xferEnd();}
+    U.toast(err?(n?'已傳 '+n+' 個，':'')+'傳到手機失敗：'+err.message:'已傳 '+n+' 個檔案到手機');};
   return s;
+}
+
+// 電腦傳到手機：檔案送完後手機沒回應（或回應途中斷線），就到手機那個資料夾確認檔案是不是已經完整到了，到了就算完成，不會一直卡在 100%
+let upGot=0,upTot=0,upAt=0;
+api.on('xfer:progress',d=>{upGot=d.got;upTot=d.total;upAt=Date.now();});
+async function phoneUp(L,dir,f,nm){
+  upGot=0;upTot=0;upAt=Date.now();let wd;
+  const stall=new Promise((_,no)=>{wd=setInterval(()=>{if(upTot>0&&upGot>=upTot&&Date.now()-upAt>8000)no(new Error('手機沒有回應'));},1000);});
+  try{return await Promise.race([api.phone_upload(L.base,L.code,dir,f),stall]);}
+  catch(er){
+    const size=upTot;try{const l=JSON.parse(await api.phone_req(L.base+'/api/list?path='+enc(dir),'GET',L.code,null)||'[]');
+      const i=nm.lastIndexOf('.'),b=i>0?nm.slice(0,i):nm,x=i>0?nm.slice(i):'';
+      const re=new RegExp('^'+b.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'( \\(\\d+\\))?'+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$');
+      if((Array.isArray(l)?l:l.list||[]).some(e=>re.test(e.name)&&(!size||e.size===size)&&Date.now()-(e.mtime||0)<10*60000))return true;}catch(e2){}
+    throw er;}
+  finally{clearInterval(wd);}
 }
 
 // ---------- Google 雲端硬碟：上傳、移到雲端（使用者登入自己的帳號，自己選資料夾） ----------
