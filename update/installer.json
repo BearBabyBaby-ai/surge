@@ -13,10 +13,10 @@
   }
  },
  "phone": {
-  "version": "1.0.25",
-  "versionCode": 26,
-  "file": "Surge_手機版_1.0.25.apk",
-  "sha256": "c7b4a37d4ffefe24a9b58b3ba9254f0399ee29603f162e8b9be8be6a3fa68be3",
-  "size": 10918032
+  "version": "1.0.26",
+  "versionCode": 27,
+  "file": "Surge_手機版_1.0.26.apk",
+  "sha256": "5588a01a1144d2929b1420077ab25d99758b3ca0bcd311c6521beddc2e394bc4",
+  "size": 10927000
  }
 }
