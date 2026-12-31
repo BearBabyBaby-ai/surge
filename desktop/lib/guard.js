@@ -97,7 +97,7 @@ async function scan() {
 $T=@();Get-ScheduledTask | ForEach-Object { $t=$_; $t.Actions | Where-Object { $_.Execute } | Select-Object -First 1 | ForEach-Object { $T+=[pscustomobject]@{n=$t.TaskName;p=$t.TaskPath;e="$($_.Execute)";g="$($_.Arguments)";d="$($t.Date)";a="$($t.Author)"} } }
 $Rn=@();foreach($k in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run')){ $i=Get-ItemProperty $k; if($i){ $i.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' } | ForEach-Object { $Rn+=[pscustomobject]@{k=$k;n=$_.Name;v="$($_.Value)"} } } }
 $Su=@();$sh=New-Object -ComObject WScript.Shell;foreach($d in @([Environment]::GetFolderPath('Startup'),[Environment]::GetFolderPath('CommonStartup'))){ if($d){ Get-ChildItem -LiteralPath $d -Force -File | Where-Object { $_.Name -ne 'desktop.ini' } | ForEach-Object { $tg=''; if($_.Extension -eq '.lnk'){ try{$tg=$sh.CreateShortcut($_.FullName).TargetPath}catch{} }; $Su+=[pscustomobject]@{f=$_.FullName;t=$tg;d=$_.CreationTime.ToString('o')} } } }
-$Sv=@();Get-CimInstance Win32_Service | Where-Object { $_.PathName } | ForEach-Object { $Sv+=[pscustomobject]@{n=$_.Name;dn=$_.DisplayName;x="$($_.PathName)";s="$($_.State)";m="$($_.StartMode)"} }
+$Sv=@();Get-CimInstance Win32_Service | Where-Object { $_.PathName } | ForEach-Object { $Sv+=[pscustomobject]@{n=$_.Name;dn=$_.DisplayName;x="$($_.PathName)";s="$($_.State)";m="$($_.StartMode)";p=$_.ProcessId} }
 $W=@();Get-CimInstance -Namespace root\\subscription -ClassName CommandLineEventConsumer | ForEach-Object { $W+=[pscustomobject]@{n=$_.Name;x="$($_.CommandLineTemplate)"} }
 $P=@();Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | ForEach-Object { $P+=[pscustomobject]@{i=$_.ProcessId;x=$_.ExecutablePath;n=$_.Name} }
 $C=@();Get-NetTCPConnection -State Established | Where-Object { $_.RemoteAddress -notmatch '^(127\\.|::1|0\\.0\\.0\\.0|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|fe80)' } | ForEach-Object { $C+=[pscustomobject]@{i=$_.OwningProcess;r="$($_.RemoteAddress)";o=$_.RemotePort} }
@@ -189,6 +189,8 @@ $FW=@();Get-NetFirewallApplicationFilter | Where-Object { $_.Program -and $_.Pro
   const PORTS = [];
   const HIGH = { 21: 'FTP 檔案傳輸', 23: 'Telnet 遠端登入', 139: 'NetBIOS 檔案分享', 445: 'SMB 檔案分享（勒索病毒常用）', 3389: '遠端桌面', 5900: 'VNC 遠端控制', 5985: 'WinRM 遠端管理', 5986: 'WinRM 遠端管理' };
   const seenPort = new Set();
+  const blockedPorts = new Set(readJson(idxFile(), []).filter(x => x.kind === 'port').map(x => +x.port || +((/TCP (\d+)/.exec(x.rule || '') || [])[1] || 0)).filter(Boolean));
+  const PORT_SVC = { 21: ['ftpsvc'], 23: ['TlntSvr'], 139: ['LanmanServer'], 445: ['LanmanServer'], 3389: ['TermService'], 5985: ['WinRM'], 5986: ['WinRM'] };
   for (const l of arr(j.l)) {
     const pr = procs.find(x => x.i === l.i) || { n: l.i === 4 ? 'System' : '', x: '' };
     const key = l.o + '/' + l.i; if (seenPort.has(key)) continue; seenPort.add(key);
@@ -200,9 +202,19 @@ $FW=@();Get-NetFirewallApplicationFilter | Where-Object { $_.Program -and $_.Pro
       row.state = 'check';
       need({ id: id('port', l.o + '/' + pr.x), kind: 'port', level: (l.o === 8443 || badLike(pr.x)) ? 'bad' : 'sus', name: '通訊埠 ' + l.o + '：' + pr.n, why: '被暫存區／ProgramData／AppData 裡的未簽章程式偷偷開啟，外面的電腦可以連進來', path: pr.x, port: l.o, exe: pr.x, row }, pr.x);
     } else if (HIGH[l.o]) {
-      row.state = 'high'; row.why = HIGH[l.o];
-      flagged.push({ id: id('port', String(l.o)), kind: 'port', level: 'sus', name: '通訊埠 ' + l.o + '：' + HIGH[l.o], why: HIGH[l.o] + '對外開放中，用不到的話建議關閉（駭客與病毒常從這裡入侵）', path: (pr.n || '系統') + (pr.x ? '｜' + pr.x : ''), port: l.o });
-    }
+      // 高風險通訊埠：防火牆擋住之外，連開這個通訊埠的服務一起停掉，通訊埠才真的關閉
+      const svcs = PORT_SVC[l.o] ? PORT_SVC[l.o].slice() : (l.i !== 4 ? (sOf => sOf.length === 1 ? sOf : [])(arr(j.sv).filter(v => +v.p === l.i).map(v => v.n)) : []);
+      const live = svcs.filter(n => arr(j.sv).some(v => lc(v.n) === lc(n)));
+      const blk = blockedPorts.has(l.o);
+      row.state = blk ? 'blocked' : 'high'; row.why = HIGH[l.o];
+      if (blk && !live.length) continue;
+      const prev = {}; live.forEach(n => { const v = arr(j.sv).find(v => lc(v.n) === lc(n)); prev[n] = v ? v.m : 'Manual'; });
+      const sname = live.map(n => (arr(j.sv).find(v => lc(v.n) === lc(n)) || {}).dn || n).join('、');
+      flagged.push({ id: id('port', String(l.o)), kind: 'port', level: 'sus', name: '通訊埠 ' + l.o + '：' + HIGH[l.o],
+        why: blk ? '已用防火牆擋住外面連入，但「' + sname + '」服務還在執行，所以通訊埠還開著；按關閉會停掉這個服務，通訊埠就真的關閉（可還原）'
+          : HIGH[l.o] + '對外開放中，用不到的話建議關閉（駭客與病毒常從這裡入侵）；按關閉會用防火牆封鎖' + (live.length ? '，並停掉「' + sname + '」服務，通訊埠就真的關閉' : '') + '（可還原）',
+        path: (pr.n || '系統') + (pr.x ? '｜' + pr.x : ''), port: l.o, svcs: live, svcPrev: prev, netbios: l.o === 139 });
+    } else if (blockedPorts.has(l.o)) { row.state = 'blocked'; row.why = '已用防火牆封鎖'; }
   }
   // 防火牆：讓暫存區／ProgramData／AppData 的程式從外面連進來的規則
   for (const f of arr(j.fw)) {
@@ -284,7 +296,10 @@ async function act(ids, mode) {
       else if (a.reg === 'rdp') s += `try{Set-ItemProperty -LiteralPath 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' -Name fDenyTSConnections -Value 1 -ErrorAction Stop;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue;$R.ok+=${i}}catch{}\n`;
       else if (a.reg === 'ra') s += `try{Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Remote Assistance' -Name fAllowToGetHelp -Value 0 -ErrorAction Stop;$R.ok+=${i}}catch{}\n`;
       else if (a.reg === 'winrm') s += `try{Stop-Service WinRM -Force -ErrorAction Stop;Set-Service WinRM -StartupType Disabled;$R.ok+=${i}}catch{}\n`;
-      else if (a.port) s += `try{if(-not (Get-NetFirewallRule -DisplayName ${q(a.rule)} -ErrorAction SilentlyContinue)){New-NetFirewallRule -DisplayName ${q(a.rule)} -Direction Inbound -Protocol TCP -LocalPort ${Number(a.port)} -Action Block -Profile Any -ErrorAction Stop | Out-Null};$R.ok+=${i}}catch{}\n`;
+      else if (a.port) s += `try{if(-not (Get-NetFirewallRule -DisplayName ${q(a.rule)} -ErrorAction SilentlyContinue)){New-NetFirewallRule -DisplayName ${q(a.rule)} -Direction Inbound -Protocol TCP -LocalPort ${Number(a.port)} -Action Block -Profile Any -ErrorAction Stop | Out-Null};$p=$true}catch{$p=$false}\n`
+        + (a.x.svcs || []).map(n => `try{Stop-Service -Name ${q(n)} -Force -ErrorAction SilentlyContinue;Set-Service -Name ${q(n)} -StartupType Disabled -ErrorAction SilentlyContinue}catch{};if((Get-Service -Name ${q(n)} -ErrorAction SilentlyContinue).Status -eq 'Running'){$p=$false}\n`).join('')
+        + (a.x.netbios ? `try{Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=true' | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=[uint32]2} | Out-Null }}catch{}\n` : '')
+        + `if($p){$R.ok+=${i}}\n`;
       else if (a.fw) s += `try{Disable-NetFirewallRule -Name ${q(a.fw)} -ErrorAction Stop;$R.ok+=${i}}catch{}\n`;
       else if (a.svcoff) s += `try{Stop-Service -Name ${q(a.svcoff)} -Force -ErrorAction SilentlyContinue;Set-Service -Name ${q(a.svcoff)} -StartupType Disabled -ErrorAction Stop;$R.ok+=${i}}catch{}\n`;
       else if (a.svc) s += `try{Stop-Service -Name ${q(a.svc)} -Force;& sc.exe delete ${q(a.svc)} | Out-Null;if(-not (Get-Service -Name ${q(a.svc)} -ErrorAction SilentlyContinue)){$R.ok+=${i}}}catch{}\n`;
@@ -297,7 +312,7 @@ async function act(ids, mode) {
       admin.forEach((a, i) => {
         if (!ok.has(i)) return fail.push({ id: a.x.id, msg: '權限不足，沒有清除' });
         done.push(a.x.id);
-        if (mode === 'quarantine') idx.push({ id: path.basename(a.qd || qd0) + '_' + i, kind: a.fs ? a.x.kind : a.tn ? 'task' : a.k ? 'run' : a.svcoff ? 'svcoff' : a.x.kind, name: a.x.name, orig: a.x.path, why: a.x.why, time: Date.now(), dir: a.fs ? qd0 : a.qd, file: a.dest, value: a.x.exe, rule: a.port ? a.rule : a.fw || '', reg: a.reg || '', prev: a.x.prev || '', noRestore: !!(a.svc || a.wmi) });
+        if (mode === 'quarantine') idx.push({ id: path.basename(a.qd || qd0) + '_' + i, kind: a.fs ? a.x.kind : a.tn ? 'task' : a.k ? 'run' : a.svcoff ? 'svcoff' : a.x.kind, name: a.x.name, orig: a.x.path, why: a.x.why, time: Date.now(), dir: a.fs ? qd0 : a.qd, file: a.dest, value: a.x.exe, rule: a.port ? a.rule : a.fw || '', reg: a.reg || '', prev: a.x.prev || '', port: a.x.port || 0, svcs: a.x.svcs || [], svcPrev: a.x.svcPrev || {}, netbios: !!a.x.netbios, noRestore: !!(a.svc || a.wmi) });
       });
     }
   }
@@ -316,7 +331,12 @@ async function restore(qid) {
     else if (it.reg === 'ra') await O.psAdmin("Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Remote Assistance' -Name fAllowToGetHelp -Value 1");
     else if (it.reg === 'winrm') await O.psAdmin('Set-Service WinRM -StartupType ' + (/^(Automatic|Manual)$/.test(it.prev) ? it.prev : 'Manual') + ';Start-Service WinRM');
     purgeEntry(idx, it, false); return true; }
-  if (it.kind === 'port') { await O.psAdmin(`Remove-NetFirewallRule -DisplayName ${q(it.rule)}`); purgeEntry(idx, it, false); return true; }
+  if (it.kind === 'port') {
+    const st = m => /^auto/i.test(m) ? 'Automatic' : /^disabled/i.test(m) ? 'Disabled' : 'Manual';
+    await O.psAdmin(`Remove-NetFirewallRule -DisplayName ${q(it.rule)} -ErrorAction SilentlyContinue\n`
+      + (it.svcs || []).map(n => `try{Set-Service -Name ${q(n)} -StartupType ${st((it.svcPrev || {})[n])};` + (st((it.svcPrev || {})[n]) !== 'Disabled' ? `Start-Service -Name ${q(n)} -ErrorAction SilentlyContinue` : '') + `}catch{}\n`).join('')
+      + (it.netbios ? `try{Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=true' | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=[uint32]0} | Out-Null }}catch{}\n` : ''));
+    purgeEntry(idx, it, false); return true; }
   if (it.kind === 'fw') { await O.psAdmin(`Enable-NetFirewallRule -Name ${q(it.rule)}`); purgeEntry(idx, it, false); return true; }
   if (it.kind === 'task') { const xml = path.join(it.dir, 'task.xml'); const tp = it.orig.slice(0, it.orig.lastIndexOf('\\') + 1), tn = it.orig.slice(tp.length);
     const r = await O.ps(`try{ Register-ScheduledTask -Xml (Get-Content -LiteralPath ${q(xml)} -Raw) -TaskPath ${q(tp)} -TaskName ${q(tn)} -ErrorAction Stop | Out-Null; "ok" }catch{ "deny" }`);

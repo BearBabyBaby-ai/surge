@@ -1175,7 +1175,7 @@ function guDraw(){const l=GU.items.slice().sort((a,b)=>(a.level===b.level?0:a.le
     '<span class="ap-dt">'+U.esc(guDate(x.date))+'</span><span class="bm-acts">'+(x.kind==='file'||x.kind==='dir'||x.kind==='proc'?'<button class="btn out" data-a="loc">位置</button>':'')+(x.kind==='port'||x.kind==='fw'||x.kind==='reg'?'<button class="btn k-o" data-a="q">關閉</button>':'<button class="btn out" data-a="q">隔離</button><button class="btn k-r" data-a="d">刪除</button>')+'</span></div>').join('')
     :'<div class="ex-empty">'+U.ic('shield','var(--g-t)',40)+'<br>沒有發現問題檔案、駭客程式或被偷開的通訊埠</div>')+guPorts();}
 function guSys(n){return !n||/^(System|系統)$/i.test(n)?'Windows 系統':n;}
-function guPorts(){const P=GU.ports||[];if(!P.length)return '';const st={ok:['正常','g'],high:['高風險','o'],bad:['被偷開','r'],check:['檢查中','k']};
+function guPorts(){const P=GU.ports||[];if(!P.length)return '';const st={ok:['正常','g'],high:['高風險','o'],bad:['被偷開','r'],check:['檢查中','k'],blocked:['已封鎖','g']};
   return '<div class="gu-ports"><div class="gu-ph">開放中的通訊埠（'+P.length+' 個）</div><table class="ct"><thead><tr><th>通訊埠</th><th>位址</th><th>程式</th><th>狀態</th></tr></thead><tbody>'+
     P.map(r=>{const k=st[r.state]||st.ok;return '<tr><td>'+r.port+'</td><td>'+U.esc(r.addr)+'</td><td class="gu-prog">'+U.esc(guSys(r.prog))+(r.path?'<br><span class="mut">'+U.esc(r.path)+'</span>':'')+'</td><td><span class="pill" style="background:var(--'+k[1]+'-t);color:#fff">'+k[0]+'</span></td></tr>';}).join('')+'</tbody></table></div>';}
 async function guAct(ids,mode){if(!ids.length)return;GU.busy=true;guDraw();const d=U.busy(mode==='delete'?'刪除中…':'隔離中…（需要系統管理員的項目會跳出 Windows 權限確認）');
