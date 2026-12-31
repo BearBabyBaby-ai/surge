@@ -149,6 +149,7 @@ public class Bridge {
             case "upload": upload(a.getJSONArray("paths")); return true;
             case "apps": return apps();
             case "guardApps": return guardApps();
+            case "guardFiles": return new GuardScan(act, (n, d) -> { try { JSONObject o = new JSONObject(); o.put("files", n); o.put("dir", d); emit("guardProg", o.toString()); } catch (Exception ignored) { } }).run();
             case "openAccessibility": act.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true;
             case "openSecurity": act.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true;
             case "uninstall": uninstall(a.getString("pkg")); return true;
@@ -454,9 +455,20 @@ public class Bridge {
         JSONArray a = new JSONArray();
         for (PackageInfo pi : pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
             ApplicationInfo ai = pi.applicationInfo;
-            if (ai == null || (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+            if (ai == null) continue;
+            boolean sys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0, upd = (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
             try {
                 JSONObject o = new JSONObject();
+                o.put("sys", sys); o.put("upd", upd);
+                if (!sys || upd) {
+                    try {
+                        PackageInfo dp = pm.getPackageInfo(pi.packageName, PackageManager.GET_SERVICES | PackageManager.GET_RECEIVERS);
+                        boolean accD = false, admD = false;
+                        if (dp.services != null) for (android.content.pm.ServiceInfo s : dp.services) if ("android.permission.BIND_ACCESSIBILITY_SERVICE".equals(s.permission)) accD = true;
+                        if (dp.receivers != null) for (android.content.pm.ActivityInfo rc : dp.receivers) if ("android.permission.BIND_DEVICE_ADMIN".equals(rc.permission)) admD = true;
+                        o.put("accD", accD); o.put("admD", admD);
+                    } catch (Exception ignored) { }
+                }
                 o.put("pkg", pi.packageName);
                 o.put("name", String.valueOf(pm.getApplicationLabel(ai)));
                 o.put("installed", pi.firstInstallTime);
@@ -466,8 +478,13 @@ public class Bridge {
                 o.put("own", pi.packageName.equals(self) || pm.checkSignatures(self, pi.packageName) == PackageManager.SIGNATURE_MATCH);
                 o.put("launcher", pm.getLaunchIntentForPackage(pi.packageName) != null);
                 boolean sms = false;
-                if (pi.requestedPermissions != null) for (String x : pi.requestedPermissions) if ("android.permission.READ_SMS".equals(x) || "android.permission.RECEIVE_SMS".equals(x)) sms = true;
-                o.put("sms", sms);
+                boolean instP = false, overlay = false;
+                if (pi.requestedPermissions != null) for (String x : pi.requestedPermissions) {
+                    if ("android.permission.READ_SMS".equals(x) || "android.permission.RECEIVE_SMS".equals(x)) sms = true;
+                    if ("android.permission.REQUEST_INSTALL_PACKAGES".equals(x)) instP = true;
+                    if ("android.permission.SYSTEM_ALERT_WINDOW".equals(x)) overlay = true;
+                }
+                o.put("sms", sms); o.put("inst", instP); o.put("overlay", overlay);
                 a.put(o);
             } catch (Exception ignored) {}
         }

@@ -250,34 +250,61 @@ const FAKE_APPS=[[/^LINE$/i,/^jp\.naver\.line\.android$/],[/^(Google|Google Play
 let guLast=null;
 async function guReadZip(f){try{const n=Math.min(f.size,70000);const r=await fetch('/file?path='+encodeURIComponent(f.path),{headers:{Range:'bytes='+(f.size-n)+'-'+(f.size-1)}});if(r.status!==206&&f.size>n)return null;let tail=await r.arrayBuffer();if(tail.byteLength>n)tail=tail.slice(tail.byteLength-n);
   let z=GR.zipNames(tail,f.size);if(z&&z.need){const r2=await fetch('/file?path='+encodeURIComponent(f.path),{headers:{Range:'bytes='+z.need[0]+'-'+(z.need[0]+z.need[1]-1)}});if(r2.status!==206)return null;z=GR.zipNames(tail,f.size,await r2.arrayBuffer());}return Array.isArray(z)?z:null;}catch(e){return null;}}
-async function guScan(prog){
+function guApkRule(f){const a=f.apk;if(!a||a.err||a.own)return null;const lb=a.label||'';
+  const fake=FAKE_APPS.find(x=>x[0].test(lb)&&!x[1].test(a.pkg||''));
+  if(fake)return {level:'bad',why:'冒充「'+lb+'」的安裝檔（名稱是官方 App，套件名稱「'+a.pkg+'」不是官方的），常見的木馬手法'};
+  if(a.acc&&(a.sms||a.admin))return {level:'bad',why:'安裝檔內容有木馬特徵：會要「無障礙」控制權'+(a.sms?'，又能讀簡訊（偷驗證碼）':'，又會當裝置管理員（防止被移除）')};
+  const m=RC_APPS.find(x=>x[0].test(a.pkg||''));if(m)return {level:'sus',why:'遠端控制 App 的安裝檔（'+m[1]+'），裝了別人就能遠端操控手機'};
+  if(a.acc&&a.overlay)return {level:'sus',why:'安裝檔會要「無障礙」控制權又能蓋住畫面（盜帳號木馬常見組合）'};
+  return null;}
+// deep＝true：立即深度檢查（全部儲存空間、含隱藏資料夾、讀檔頭、壓縮檔與安裝檔內容）；開啟 Surge 自動檢查用快速版
+async function guScan(prog,deep){
   const out=[],seen=new Set();const add=x=>{if(seen.has(x.id))return;seen.add(x.id);out.push(x);};
-  const files=new Map();const put=l=>(l||[]).forEach(f=>{if(!f.dir&&!f.path.startsWith(QDIR))files.set(f.path,f);});
-  prog&&prog('檢查壓縮檔與安裝檔…');
-  for(const c of ['zip','apk'])try{const r=await call('category',{cat:c});put(r.list||r);}catch(e){}
-  prog&&prog('檢查下載、文件與 LINE 收到的檔案…');
-  for(const d of ['/Download','/Documents','/Android/media/jp.naver.line.android','/Pictures/LINE','/Movies/LINE','/DCIM/LINE'])try{put(await call('search',{path:ROOT+d,q:'.'}));}catch(e){}
-  let i=0;
-  for(const f of files.values()){
-    if(++i%40===0)prog&&prog('檢查檔案 '+i+'／'+files.size);
-    let r=GR.checkName(f.name,{dl:true,size:f.size,phone:true});
-    if((!r||r.level!=='bad')&&/\.zip$/i.test(f.name)&&f.size<300*1024*1024){const names=await guReadZip(f);if(names){const r2=GR.checkInside(f.name,names);if(r2&&(!r||r2.level==='bad'))r=r2;}}
-    if(r)add({id:'file:'+f.path,kind:'file',level:r.level,name:f.name,why:r.why,path:f.path,size:f.size,date:f.mtime});
+  const st={deep:!!deep,apps:0,own:0,sys:0,errs:[]};out.stats=st;
+  if(deep){
+    await refreshPerm();st.allFiles=perm.allFiles;
+    if(perm.allFiles){
+      prog&&prog('檢查全部儲存空間（含隱藏資料夾）…');
+      const off=on('guardProg',d=>prog&&prog('已檢查 '+d.files+' 個檔案｜'+d.dir));
+      let r=null;try{r=await call('guardFiles');}catch(e){st.errs.push('檔案檢查失敗：'+e.message);}off();
+      if(r){Object.assign(st,{files:r.files,dirs:r.dirs,media:r.media,zips:r.zips,rars:r.rars,sevenz:r.sevenz,apks:r.apks,unreadDirs:r.unreadDirs,roots:(r.roots||[]).length});
+        (r.list||[]).forEach(f=>{if(f.path.startsWith(QDIR))return;
+          let res=f.dis?{level:'bad',why:f.dis}:null;
+          const pick=x=>{if(x&&(!res||x.level==='bad'&&res.level!=='bad'))res=x;};
+          pick(GR.checkName(f.name,{dl:true,size:f.size,phone:true}));
+          if(Array.isArray(f.z)&&f.z.length)pick(GR.checkInside(f.name,f.z));
+          pick(guApkRule(f));
+          if(res)add({id:'file:'+f.path,kind:'file',level:res.level,name:f.name,why:res.why,path:f.path,size:f.size,date:f.mtime});});}
+    }
+  }else{
+    const files=new Map();const put=l=>(l||[]).forEach(f=>{if(!f.dir&&!f.path.startsWith(QDIR))files.set(f.path,f);});
+    for(const c of ['zip','apk'])try{const r=await call('category',{cat:c});put(r.list||r);}catch(e){}
+    for(const d of ['/Download','/Documents','/Android/media/jp.naver.line.android','/Pictures/LINE','/Movies/LINE','/DCIM/LINE'])try{put(await call('search',{path:ROOT+d,q:'.'}));}catch(e){}
+    for(const f of files.values()){
+      let r=GR.checkName(f.name,{dl:true,size:f.size,phone:true});
+      if((!r||r.level!=='bad')&&/\.zip$/i.test(f.name)){const names=await guReadZip(f);if(names){const r2=GR.checkInside(f.name,names);if(r2&&(!r||r2.level==='bad'))r=r2;}}
+      if(r)add({id:'file:'+f.path,kind:'file',level:r.level,name:f.name,why:r.why,path:f.path,size:f.size,date:f.mtime});
+    }
   }
-  prog&&prog('深度檢查已安裝的 App…');
+  prog&&prog('深度檢查全部 App…');
   try{const g=await call('guardApps');const acc=new Set(g.acc||[]),adm=new Set(g.admin||[]),nl=new Set(g.nl||[]);
-    (g.list||[]).forEach(p=>{if(p.own)return;
-      const side=!STORES.test(p.installer||'');
+    (g.list||[]).forEach(p=>{st.apps++;if(p.own){st.own++;return;}
       const m=RC_APPS.find(x=>x[0].test(p.pkg));
-      const fake=side&&FAKE_APPS.find(x=>x[0].test(p.name||'')&&!x[1].test(p.pkg));
       const base={id:'app:'+p.pkg,kind:'app',path:p.pkg,date:p.installed,acc:acc.has(p.pkg),admin:adm.has(p.pkg)};
+      if(p.sys){st.sys++;
+        if(!p.upd)return;
+        if(m)add(Object.assign(base,{level:'sus',name:'遠端控制 App：'+(p.name||m[1]),why:'別人可以遠端看到並操控這支手機（詐騙集團常要求安裝），不是你自己要用的就移除'}));return;}
+      const side=!STORES.test(p.installer||'');
+      const fake=side&&FAKE_APPS.find(x=>x[0].test(p.name||'')&&!x[1].test(p.pkg));
       if(fake){add(Object.assign(base,{level:'bad',name:'冒充 App：'+p.name,why:'名字是「'+p.name+'」，但不是官方 App（不是從商店安裝、套件名稱也不對），常見的木馬手法'}));return;}
       if(side&&acc.has(p.pkg)&&(!p.launcher||adm.has(p.pkg)||p.sms)){add(Object.assign(base,{level:'bad',name:'木馬特徵：'+p.name,why:'不是從商店安裝，開著「無障礙」控制權'+(!p.launcher?'又把圖示藏起來':adm.has(p.pkg)?'又是裝置管理員（防止被移除）':'又能讀簡訊（偷驗證碼）')+'，是盜帳號木馬常見的組合'}));return;}
       if(m){add(Object.assign(base,{level:'sus',name:'遠端控制 App：'+(p.name||m[1]),why:'別人可以遠端看到並操控這支手機（詐騙集團常要求安裝），不是你自己要用的就移除'}));return;}
       if(side&&acc.has(p.pkg)){add(Object.assign(base,{level:'sus',name:'無障礙控制權：'+p.name,why:'不是從商店安裝，卻開著「無障礙」控制權，可以看到畫面、代替你點按；不是你自己開的就關掉或移除'}));return;}
       if(side&&adm.has(p.pkg)){add(Object.assign(base,{level:'sus',name:'裝置管理員：'+p.name,why:'不是從商店安裝，卻是裝置管理員（一般方法移除不了）；不是你自己設定的就先到設定取消再移除'}));return;}
       if(side&&nl.has(p.pkg)&&p.sms){add(Object.assign(base,{level:'sus',name:'讀通知與簡訊：'+p.name,why:'不是從商店安裝，可以讀全部通知又能讀簡訊（可偷看驗證碼）'}));return;}
-    });}catch(e){}
+      if(side&&!p.launcher&&(p.accD||p.admD||p.sms||p.inst)){add(Object.assign(base,{level:'sus',name:'隱藏圖示的 App：'+p.name,why:'不是從商店安裝、桌面沒有圖示，卻要'+[p.accD&&'無障礙控制',p.admD&&'裝置管理員',p.sms&&'讀簡訊',p.inst&&'安裝其他 App'].filter(Boolean).join('、')+'的權限（木馬常見的藏身方式）'}));return;}
+      if(side&&p.accD&&(p.sms||p.admD)){add(Object.assign(base,{level:'sus',name:'木馬型權限：'+p.name,why:'不是從商店安裝，會要「無障礙」控制權又'+(p.sms?'能讀簡訊':'會當裝置管理員')+'（還沒開啟，不是你自己裝的就移除）'}));return;}
+    });}catch(e){st.errs.push('App 檢查失敗：'+e.message);}
   out.sort((a,b)=>(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||(b.date||0)-(a.date||0));
   return out;
 }
@@ -294,28 +321,37 @@ async function guPurge(it){try{await call('delete',{paths:[it.dir]});}catch(e){}
 // 開啟 Surge 時自動檢查：確定的危險檔（釣魚壓縮檔、偽裝檔、病毒安裝檔）直接隔離
 async function guAuto(){try{await refreshPerm();if(!perm.allFiles)return;const l=await guScan();guLast=l;const bad=l.filter(x=>x.level==='bad'&&x.kind==='file');if(bad.length){const r=await guQuarantine(bad);if(r.ok.length)U.toast('已自動阻擋並隔離 '+r.ok.length+' 個問題檔案（'+r.ok[0].name+(r.ok.length>1?' 等':'')+'）');guLast=l.filter(x=>!r.ok.includes(x));}
   const n=guLast.length,a=$('#o-gu2');if(a)a.textContent=n?n+' 項':'安全';}catch(e){}}
+function guStats(st){if(!st||!st.deep)return '';const n=v=>(v||0).toLocaleString();const w=[];
+  if(!st.allFiles)w.push('沒有「所有檔案存取權」，這次檔案部分沒有檢查到（只檢查了 App）<br><button class="btn pri" data-a="perm" style="margin-top:8px">開啟所有檔案存取權</button>');
+  (st.errs||[]).forEach(e=>w.push(U.esc(e)));
+  if(st.sevenz)w.push(n(st.sevenz)+' 個 7z 壓縮檔看不到裡面的檔名（7z 連檔名一起壓縮，只依外面的檔名判斷）');
+  if(st.unreadDirs)w.push(n(st.unreadDirs)+' 個資料夾系統不讓讀');
+  return '<div class="card glass"><span style="font-size:16px">這次檢查</span><span class="note">'+(st.allFiles?(st.roots>1?'內部儲存＋SD 卡':'內部儲存')+'全部 '+n(st.dirs)+' 個資料夾（含隱藏資料夾）、'+n(st.files)+' 個檔案逐一讀檔頭核對真實格式；打開 '+n(st.zips)+' 個 ZIP、'+n(st.rars)+' 個 RAR 看裡面的檔名；分析 '+n(st.apks)+' 個安裝檔的內容。<br>':'')+
+  '全部 App '+n(st.apps)+' 個（自己安裝 '+n(st.apps-st.sys-st.own)+'、手機內建 '+n(st.sys)+'、你自己簽章 '+n(st.own)+'）。App 的私有資料夾（Android/data）手機系統不讓任何 App 讀，看不到。</span>'+
+  (w.length?'<span class="note" style="color:var(--r-t)">'+w.join('<br>')+'</span>':'')+'</div>';}
 function guardScreen(){
   let el,items=guLast,sel=new Set(),busy=false;
   const s={title:'問題檔案防護',sub:'',mount:e=>{el=e;draw();if(!items)scan();else loadQ();},resume:()=>{scan();}};
   const lv=l=>l==='bad'?'<span class="pill" style="background:var(--r-t);color:#fff">危險</span>':'<span class="pill" style="background:var(--o-t);color:#fff">可疑</span>';
   function draw(){
     el.innerHTML='<div class="page">'+
-      '<div class="card glass"><span class="note">深度檢查壓縮檔、安裝檔、下載、文件與 LINE 收到的檔案（含壓縮檔裡面），以及已安裝的 App：冒充官方的 App、木馬特徵（開無障礙控制權又藏圖示、當裝置管理員、讀簡訊）、遠端控制 App。從商店安裝的、你自己簽章的 App 不列。開啟 Surge 時會自動檢查，確定危險的檔案直接隔離。手機看不到其他 App 開的通訊埠，通訊埠在電腦端檢查。</span>'+
+      '<div class="card glass"><span class="note">立即深度檢查：內部儲存與 SD 卡的每個資料夾（含隱藏資料夾）、每個檔案都讀檔頭核對真實格式（抓副檔名偽裝的程式與安裝檔），打開 ZIP、RAR 看裡面的檔名，分析每個安裝檔的內容（冒充官方、無障礙＋讀簡訊、裝置管理員、遠端控制），再檢查全部 App（含隱藏圖示、木馬型權限）。從商店安裝的、你自己簽章的 App 不列。開啟 Surge 時會快速檢查下載、文件、LINE 收到的檔案，確定危險的直接隔離。手機看不到其他 App 開的通訊埠，通訊埠在電腦端檢查。</span>'+
       '<div class="grid3b"><button class="btn k-g" data-a="scan" style="height:42px">立即深度檢查</button><button class="btn k-o" data-a="q" style="height:42px">隔離選取</button><button class="btn k-r" data-a="d" style="height:42px">刪除選取</button></div></div>'+
       '<div id="gu-l"></div><div class="card glass"><span style="font-size:16px">隔離區</span><div id="gu-q"></div></div></div>';
     el.querySelector('.page').addEventListener('click',onClick);list();
   }
   function list(){const b=el.querySelector('#gu-l');if(!b)return;
     if(!items){b.innerHTML='<div class="card glass"><span class="note" id="gu-p">檢查中…</span></div>';return;}
-    const nb=items.filter(x=>x.level==='bad').length;setSub(s,items.length?'危險 '+nb+'、可疑 '+(items.length-nb):'沒有問題');
-    b.innerHTML=items.length?items.map(x=>'<div class="card glass gu-it'+(sel.has(x.id)?' sel':'')+'" data-id="'+U.esc(x.id)+'"><div class="gu-h"><span class="chk" style="'+(sel.has(x.id)?'background:var(--teal);border-color:var(--teal)':'')+'">'+(sel.has(x.id)?U.ic('check','#FFFFFF',14,3):'')+'</span>'+lv(x.level)+'<span class="gu-n">'+U.esc(x.name)+'</span></div>'+
+    const st=items.stats||{},skip=st.deep&&!st.allFiles;const nb=items.filter(x=>x.level==='bad').length;setSub(s,items.length?'危險 '+nb+'、可疑 '+(items.length-nb):skip?'檔案未檢查':'沒有問題');
+    b.innerHTML=guStats(st)+(items.length?items.map(x=>'<div class="card glass gu-it'+(sel.has(x.id)?' sel':'')+'" data-id="'+U.esc(x.id)+'"><div class="gu-h"><span class="chk" style="'+(sel.has(x.id)?'background:var(--teal);border-color:var(--teal)':'')+'">'+(sel.has(x.id)?U.ic('check','#FFFFFF',14,3):'')+'</span>'+lv(x.level)+'<span class="gu-n">'+U.esc(x.name)+'</span></div>'+
       '<span class="mut gu-p">'+U.esc(x.kind==='app'?x.path:x.path.replace(ROOT,'內部儲存'))+(x.size?'｜'+U.size(x.size):'')+(x.date?'｜'+U.dt(x.date):'')+'</span><span class="gu-w">'+U.esc(x.why)+'</span>'+
       '<div class="gu-b">'+(x.kind==='app'?((x.acc||x.admin)?'<button class="btn out" data-x="s">'+(x.admin?'取消裝置管理員':'關閉無障礙')+'</button>':'')+'<button class="btn k-r" data-x="u">移除 App</button>':'<button class="btn k-o" data-x="q">隔離</button><button class="btn k-r" data-x="d">刪除</button>')+'</div></div>').join('')
-      :'<div class="card glass" style="align-items:center">'+U.ic('shield','var(--g-t)',40)+'<span>沒有發現問題檔案、木馬或遠端控制 App</span></div>';}
+      :skip?'':'<div class="card glass" style="align-items:center">'+U.ic('shield','var(--g-t)',40)+'<span>沒有發現問題檔案、木馬或遠端控制 App</span></div>');
+    const pg=b.querySelector('[data-a="perm"]');if(pg)pg.onclick=()=>call('reqAllFiles');}
   async function loadQ(){const q=await guIndex();const b=el.querySelector('#gu-q');if(!b)return;
     b.innerHTML=q.length?q.map(it=>'<div class="gu-qi" data-q="'+U.esc(it.id)+'"><span class="gu-n">'+U.esc(it.name)+'<br><span class="mut" style="font-size:12px">'+U.dt(it.time)+'｜'+U.esc(it.orig.replace(ROOT,'內部儲存'))+'</span></span><button class="btn out" data-r="r">還原</button><button class="btn k-r" data-r="p">刪除</button></div>').join(''):'<span class="note">隔離區是空的</span>';
     b._q=q;}
-  async function scan(){if(busy)return;busy=true;items=null;sel.clear();list();try{items=await guScan(t=>{const p=el.querySelector('#gu-p');if(p)p.textContent=t;});guLast=items;}catch(e){items=[];U.toast(e.message);}busy=false;list();loadQ();const a=$('#o-gu2');if(a)a.textContent=items.length?items.length+' 項':'安全';}
+  async function scan(){if(busy)return;busy=true;items=null;sel.clear();list();try{items=await guScan(t=>{const p=el.querySelector('#gu-p');if(p)p.textContent=t;},true);guLast=items;}catch(e){items=[];U.toast(e.message);}busy=false;list();loadQ();const a=$('#o-gu2');if(a)a.textContent=items.length?items.length+' 項':'安全';}
   async function act(l,mode){l=l.filter(x=>x.kind==='file');if(!l.length)return;
     if(mode==='d'&&!await U.confirmBox('刪除 '+l.length+' 個問題檔案？','刪除後無法還原；不確定的話用「隔離」。','刪除'))return;
     const done=U.busy(mode==='d'?'刪除中…':'隔離中…');let ok=[],fail=[];
