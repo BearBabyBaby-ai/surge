@@ -294,6 +294,53 @@ function ffHash32(s) { let h = 0; for (const b of Buffer.from(s, 'utf8')) h = Ma
 function ffUrlHash(url) { const s1 = url.slice(0, 1500); const i = s1.indexOf(':'); const pre = i > 0 && i <= 50 ? s1.slice(0, i) : s1.slice(0, 50); return (ffHash32(pre) & 0xFFFF) * 4294967296 + ffHash32(s1); }
 
 /** changes: [{key, action:'delete'|'url', url}] */
+// ---------- 空資料夾清除（整理、刪除共用）----------
+// Chrome：只剩空資料夾（遞迴）就刪；最上層的書籤列、其他書籤不動；keep＝不刪的資料夾物件；only＝只檢查這些資料夾（含它們往上的資料夾）
+function chromePrune(j, keep, only) {
+  let removed = 0;
+  const prune = n => {
+    if (!n.children) return false;
+    let changed = false;
+    n.children = n.children.filter(c => {
+      if (c.type !== 'folder') return true;
+      if (prune(c)) changed = true;
+      if (!c.children.length && !(keep && keep.has(c)) && (!only || only.has(c))) { removed++; changed = true; return false; }
+      return true;
+    });
+    if (changed && only) only.add(n);
+    return changed;
+  };
+  for (const k of Object.keys(j.roots || {})) if (j.roots[k] && typeof j.roots[k] === 'object') prune(j.roots[k]);
+  return removed;
+}
+// Firefox：資料夾裡沒東西、或只剩分隔線就刪（留刪除紀錄給同步）；系統資料夾、標籤不動；only＝只檢查這些資料夾 id（刪了會再往上檢查）
+function ffPrune(db, keep, only, now) {
+  const ROOTS = new Set(['root________', 'menu________', 'toolbar_____', 'unfiled_____', 'mobile______', 'tags________']);
+  const tg = db.exec("SELECT id FROM moz_bookmarks WHERE guid = 'tags________'"); const tagsId = tg[0] && tg[0].values[0] && tg[0].values[0][0];
+  const parentOf = id => { const r = db.exec('SELECT parent FROM moz_bookmarks WHERE id = ?', [id]); return r[0] && r[0].values[0] ? r[0].values[0][0] : null; };
+  const underTags = id => { let x = id, k = 0; while (x != null && k++ < 60) { if (x === tagsId) return true; x = parentOf(x); } return false; };
+  let removed = 0; const touched = new Set();
+  for (let round = 0; round < 60; round++) {
+    const empty = (db.exec('SELECT f.id, f.guid, f.parent FROM moz_bookmarks f WHERE f.type = 2 AND NOT EXISTS (SELECT 1 FROM moz_bookmarks c WHERE c.parent = f.id AND c.type <> 3)')[0] || { values: [] }).values
+      .filter(v => !ROOTS.has(v[1]) && !(keep && keep.has(v[0])) && (!only || only.has(v[0])) && !underTags(v[2]));
+    if (!empty.length) break;
+    for (const [id, guid, parent] of empty) {
+      const seps = (db.exec('SELECT guid FROM moz_bookmarks WHERE parent = ? AND type = 3', [id])[0] || { values: [] }).values;
+      for (const [sg] of seps) if (sg) db.run('INSERT OR IGNORE INTO moz_bookmarks_deleted (guid, dateRemoved) VALUES (?, ?)', [sg, now]);
+      db.run('DELETE FROM moz_bookmarks WHERE parent = ? AND type = 3', [id]);
+      db.run('INSERT OR IGNORE INTO moz_bookmarks_deleted (guid, dateRemoved) VALUES (?, ?)', [guid, now]);
+      db.run('DELETE FROM moz_bookmarks WHERE id = ?', [id]);
+      touched.add(parent); if (only) only.add(parent); removed++;
+    }
+  }
+  for (const par of touched) {
+    const kids = (db.exec('SELECT id FROM moz_bookmarks WHERE parent = ? ORDER BY position, id', [par])[0] || { values: [] }).values.map(v => v[0]);
+    kids.forEach((id, i) => db.run('UPDATE moz_bookmarks SET position = ? WHERE id = ?', [i, id]));
+    try { db.run('UPDATE moz_bookmarks SET lastModified = ?, syncChangeCounter = syncChangeCounter + 1 WHERE id = ?', [now, par]); } catch (e) { db.run('UPDATE moz_bookmarks SET lastModified = ? WHERE id = ?', [now, par]); }
+  }
+  return removed;
+}
+
 async function apply(changes) {
   const byProf = new Map();
   for (const c of changes) { const prof = c.key.slice(0, c.key.indexOf('|')); (byProf.get(prof) || byProf.set(prof, []).get(prof)).push(c); }
@@ -306,8 +353,10 @@ async function apply(changes) {
       const j = JSON.parse(fs.readFileSync(p.file, 'utf8'));
       const del = new Set(cs.filter(c => c.action === 'delete').map(c => c.key.split('|')[1]));
       const fix = new Map(cs.filter(c => c.action === 'url').map(c => [c.key.split('|')[1], c.url]));
-      const walk = n2 => { if (!n2.children) return; n2.children = n2.children.filter(c => { if (c.type === 'url' && del.has(c.id)) { n++; return false; } if (c.type === 'url' && fix.has(c.id)) { c.url = fix.get(c.id); n++; } walk(c); return true; }); };
+      const emptied = new Set();
+      const walk = n2 => { if (!n2.children) return; n2.children = n2.children.filter(c => { if (c.type === 'url' && del.has(c.id)) { n++; emptied.add(n2); return false; } if (c.type === 'url' && fix.has(c.id)) { c.url = fix.get(c.id); n++; } walk(c); return true; }); };
       for (const k of Object.keys(j.roots || {})) if (j.roots[k] && typeof j.roots[k] === 'object') walk(j.roots[k]);
+      if (emptied.size) chromePrune(j, null, emptied); // 刪除後變空的資料夾一起刪
       delete j.checksum; // 改過內容後舊的核對碼不對；拿掉後 Chrome 會自己重算
       fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
     } else {
@@ -316,9 +365,11 @@ async function apply(changes) {
       const db = await openFirefox(p);
       try {
         db.run('BEGIN');
+        const emptied = new Set();
         for (const c of cs) {
           const id = +c.key.split('|')[1];
           if (c.action === 'delete') {
+            { const pr = db.exec('SELECT parent FROM moz_bookmarks WHERE id = ? AND type = 1', [id]); if (pr[0] && pr[0].values[0]) emptied.add(pr[0].values[0][0]); }
             // 留下刪除紀錄，Firefox 同步時才知道這個書籤是被刪掉的
             try { const g = db.exec('SELECT guid FROM moz_bookmarks WHERE id = ? AND type = 1', [id]); const guid = g[0] && g[0].values[0] && g[0].values[0][0]; if (guid) db.run('INSERT OR IGNORE INTO moz_bookmarks_deleted (guid, dateRemoved) VALUES (?, ?)', [guid, Date.now() * 1000]); } catch (e) {}
             db.run('DELETE FROM moz_bookmarks WHERE id = ? AND type = 1', [id]); n++;
@@ -344,6 +395,7 @@ async function apply(changes) {
             n++;
           }
         }
+        if (emptied.size) ffPrune(db, null, emptied, Date.now() * 1000); // 刪除後變空的資料夾一起刪
         db.run('COMMIT');
         fs.writeFileSync(p.file, Buffer.from(db.export())); dropWal(p);
       } catch (e) { try { db.run('ROLLBACK'); } catch (er) {} throw e; } finally { db.close(); }
@@ -372,8 +424,8 @@ async function organize(ids) {
       const groups = new Map();
       urls.forEach(u => { if (u.dom) (groups.get(u.dom) || groups.set(u.dom, []).get(u.dom)).push(u); });
       const doms = [...groups.keys()].filter(d => groups.get(d).length >= 2).sort((a, b) => a.localeCompare(b));
-      if (!doms.length) continue;
       const now = String((Date.now() + 11644473600000) * 1000);
+      const domF = new Set();
       const byName = new Map(bar.children.filter(c => c.type === 'folder').map(c => [c.name, c]));
       for (const d of doms) {
         let f = byName.get(d);
@@ -383,11 +435,11 @@ async function organize(ids) {
           u.parent.children = u.parent.children.filter(c => c !== u.node); u.parent.date_modified = now;
           f.children.push(u.node); moved++;
         }
-        f.date_modified = now;
+        f.date_modified = now; domF.add(f);
       }
-      // 空掉的資料夾刪掉（最上層的書籤列、其他書籤不動）
-      const prune = n => { if (!n.children) return; n.children = n.children.filter(c => { if (c.type !== 'folder') return true; prune(c); if (!c.children.length && !doms.includes(c.name)) { removed++; return false; } return true; }); };
-      roots.forEach(k => prune(j.roots[k]));
+      // 空資料夾全部刪掉（沒有要歸類的也照刪；最上層的書籤列、其他書籤不動）
+      const rm = chromePrune(j, domF); removed += rm;
+      if (!doms.length && !rm) continue;
       delete j.checksum;
       fs.writeFileSync(p.file, JSON.stringify(j, null, 3), 'utf8');
     } else {
@@ -405,7 +457,6 @@ async function organize(ids) {
         const groups = new Map();
         rows.filter(r => r.type === 1 && !underTags(r)).sort((a, b) => a.parent - b.parent || a.pos - b.pos).forEach(r => { const d = domOf(urlOf.get(r.id)); if (d) (groups.get(d) || groups.set(d, []).get(d)).push(r); });
         const doms = [...groups.keys()].filter(d => groups.get(d).length >= 2).sort((a, b) => a.localeCompare(b));
-        if (!doms.length) { db.close(); continue; }
         const now = Date.now() * 1000;
         db.run('BEGIN');
         const touched = new Set([bar.id]);
@@ -423,13 +474,9 @@ async function organize(ids) {
           }
           touched.add(fid);
         }
-        // 空掉的資料夾刪掉（留刪除紀錄給 Firefox 同步）
-        for (let round = 0; round < 30; round++) {
-          const empty = (db.exec('SELECT f.id, f.guid, f.parent FROM moz_bookmarks f WHERE f.type = 2 AND NOT EXISTS (SELECT 1 FROM moz_bookmarks c WHERE c.parent = f.id)')[0] || { values: [] }).values
-            .filter(v => !ROOTS.has(v[1]) && !domFolder.has(v[0]) && !(tags && (v[2] === tags.id || underTags({ parent: v[2] }))));
-          if (!empty.length) break;
-          for (const [id, guid, parent] of empty) { db.run('INSERT OR IGNORE INTO moz_bookmarks_deleted (guid, dateRemoved) VALUES (?, ?)', [guid, now]); db.run('DELETE FROM moz_bookmarks WHERE id = ?', [id]); touched.add(parent); removed++; }
-        }
+        // 空資料夾全部刪掉（只剩分隔線也算空；沒有要歸類的也照刪；留刪除紀錄給 Firefox 同步）
+        const rm = ffPrune(db, domFolder, null, now); removed += rm;
+        if (!doms.length && !rm) { db.run('ROLLBACK'); continue; }
         // 重新排位置編號
         for (const par of touched) {
           const kids = (db.exec('SELECT id FROM moz_bookmarks WHERE parent = ? ORDER BY position, id', [par])[0] || { values: [] }).values.map(v => v[0]);
@@ -444,4 +491,4 @@ async function organize(ids) {
   return { moved, made, removed };
 }
 
-module.exports = { profiles, check, stop, apply, organize, setBackupDir, initKey, hasKey, setKey, clearKey, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe };
+module.exports = { profiles, check, stop, apply, organize, setBackupDir, initKey, hasKey, setKey, clearKey, _ffUrlHash: ffUrlHash, _judge: judge, _probe: probe, _chromePrune: chromePrune, _ffPrune: ffPrune };

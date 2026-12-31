@@ -15,6 +15,7 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    書籤檢查 Firefox（電腦 1.0.42 起）：判斷 Firefox 開著用設定檔 parent.lock 是否被鎖＋主程式（不算 --backgroundtask 背景更新等背景工作）；殘留的 places.sqlite-wal 照 SQLite WAL 格式套回再讀寫，寫回後刪掉 -wal、-shm。
    電腦 1.0.43 起（作者要的）：刪除、修改、整理 Firefox 書籤前直接把 Firefox 全部關掉（包含背景）：taskkill 先正常關、8 秒沒關掉再強制，關不掉才顯示請手動關。Chrome 照舊請使用者先關。
    投影用內附 adb 與 scrcpy-server 2.7（Apache 2.0），只看畫面不控制。
+   書籤空資料夾（電腦 1.0.47（surgeNative 17））：作者問「整理後為啥不刪除空資料夾」後說「改」。lib/bookmarks.js 共用 chromePrune／ffPrune：整理時空資料夾一律刪（沒有要歸類的網站也照刪），Firefox 只剩分隔線也算空，Chrome 不再因資料夾名稱等於網站名而保留（只保留這次歸類用的資料夾）；刪除書籤後，因此變空的資料夾（含往上一層層變空的）也一起刪。最上層書籤列／其他書籤、Firefox 系統資料夾與標籤不動。
 4. 兩端互讀規格相同：手機 8686、電腦 8688、搜尋 UDP 8689；每次開啟產生 6 位數配對碼，只放記憶體，不寫進任何地方。
 5. 不在手機或電腦存使用者資料（檢視、排序偏好也只放記憶體）。唯一例外是 Google 雲端硬碟登入狀態（使用者同意）：
    電腦版加密存在 userData/gdrive.bin（Electron safeStorage），手機版由 Android 的 Google 服務保管，Surge 不另外存。
