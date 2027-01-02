@@ -43,10 +43,45 @@
     ${endIf}
     IntOp $R1 $R1 + 1
     ${if} $R1 > 1
+      !ifndef BUILD_UNINSTALLER
+        ${break} ; 安裝時關不掉也不卡住：後面會把舊檔案移開再裝
+      !endif
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY +2
       Quit
     ${endIf}
   ${loop}
+!macroend
+
+; 舊版移除失敗時不再跳「無法關閉」：把舊檔案移開，直接覆蓋安裝（scripts/fix-nsis.js 把它接進 electron-builder 範本）
+; 連移開都不行（別的程式鎖住）才停下來，寫出是哪個程式、哪個檔案；按取消時舊版維持原樣
+!macro surgeClearOld
+  File "/oname=$PLUGINSDIR\clear-old.ps1" "${BUILD_RESOURCES_DIR}\clear-old.ps1"
+  System::Call 'kernel32::SetEnvironmentVariable(t "SURGE_OLD", t "$installationDir")'
+  System::Call 'kernel32::SetEnvironmentVariable(t "SURGE_EXE", t "${APP_EXECUTABLE_FILENAME}")'
+  ${do}
+    nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\clear-old.ps1" -Out "$PLUGINSDIR\busy.txt"`
+    Pop $R0
+    ${if} $R0 != 4
+      ${break}
+    ${endIf}
+    StrCpy $R1 ""
+    FileOpen $R2 "$PLUGINSDIR\busy.txt" r
+    ${do}
+      ClearErrors
+      FileReadUTF16LE $R2 $R3
+      ${if} ${Errors}
+        ${break}
+      ${endIf}
+      StrCpy $R1 "$R1$R3"
+    ${loop}
+    FileClose $R2
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "舊版的檔案正在被別的程式使用，關掉下面的程式再按「重試」：$\r$\n$\r$\n$R1" /SD IDCANCEL IDRETRY +3
+    SetErrorLevel 2
+    Quit
+    !insertmacro surgeStop
+  ${loop}
+  StrCpy $R0 0
+  ClearErrors
 !macroend
 
 ; 裝給所有使用者時，真正安裝的是提升權限後的那一個安裝程式，內建檢查會跳過，在這裡補
