@@ -1,7 +1,7 @@
 {
   "name": "surge",
   "productName": "Surge",
-  "version": "1.0.51",
+  "version": "1.0.52",
   "surgeNative": 19,
   "description": "Surge 電腦端：手機投影、檔案共用、檔案總管、檔案分析",
   "main": "main.js",

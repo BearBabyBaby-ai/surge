@@ -82,6 +82,14 @@
 .pt.drop .pt-body{outline:3px dashed var(--teal);outline-offset:-4px}
 .pt-p .pt-pg .mv{font-size:12px}.pt-p .pt-pg .mv .pt-mini{width:25px;height:25px}
 .pt-h:empty{display:none}
+/* 預覽縮放 */
+.pt-main{position:relative}
+.pt-zoom{position:absolute;right:26px;bottom:24px;z-index:5;display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 6px 16px rgba(70,120,140,.28)}
+.pt-zoom.hidden{display:none}
+.pt-zoom button{height:34px;border:0;border-radius:999px;padding:0 12px;display:flex;align-items:center;gap:5px;font-size:14px;white-space:nowrap;background:var(--g-l);color:var(--g-t)}
+.pt-zoom button:disabled{opacity:.45}
+.pt-body>.pt-grid,.pt-body>.pt-form{padding-bottom:56px}
+.pt-pan,.pt-pan .pt-pg{cursor:grab}.pt-pan.grab,.pt-pan.grab .pt-pg{cursor:grabbing}
 /* 電腦：左右並排 */
 .pt-d{flex-direction:row;gap:14px}
 .pt-d .pt-main,.pt-d .pt-side{border-radius:28px;padding:16px 20px;gap:12px}

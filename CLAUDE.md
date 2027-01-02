@@ -87,3 +87,5 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    第一次安裝時安裝程式偶爾直接當掉（0xC0000005，electron-builder 範本的問題）：desktop/scripts/fix-nsis.js 在 npm run dist 時先修範本（做法同 Surge 桌面），升級 electron-builder 時要重看。
    安裝程式（電腦 1.0.50，電腦版與外出版）：先跑舊版的解除安裝，失敗兩次就由 desktop/build/clear-old.ps1 清掉舊版檔案再裝新版，不再跳「無法關閉」。檔案被別的程式鎖死才停下來，寫出程式名稱與檔名，關掉按「重試」續裝，按「取消」舊版原樣保留。接點在 desktop/scripts/fix-nsis.js（改 electron-builder 範本 installUtil.nsh）。
    Word 轉 PDF、Word 轉圖片（電腦 1.0.51（surgeNative 19），電腦版與外出版，作者要的「word 不開檔案情況下轉」「納入 PDF 分頁內」）：desktop/lib/word.js 用 PowerShell 叫這台電腦的 Word 在背景轉（不顯示視窗、不執行巨集、用暫存複本不動原檔），轉圖片是先轉 PDF 再用 PDF.js 畫；可一次多個，存在原檔旁邊，同名加 (1)。沒裝 Word 就顯示無法轉。手機沒有這兩項（SPdf.init 有給 word 才加進 TOOLS）。
+   電腦 1.0.52（surgeNative 維持 19，1.0.51 用線上更新也拿得到；作者要的）：快速列印、提取文字可以直接選或拖 Word 檔（先用 word.js 轉成 PDF 再走原本流程，手機沒有）；預覽區右下角加「縮小、恢復、放大」，放大後滑鼠拖著看（這時拖動是移動畫面，調整順序用箭頭，按恢復後才能拖動排序），兩端共用。合併、Word 轉檔的檔案清單沒有預覽所以沒有這三個鈕。
+   圖片壓縮／放大（同 1.0.52，兩端共用，作者要的「圖片大小壓縮功能 一樣放在PDF工具」「壓縮、放大」「放大須確保 解析度」）：壓縮存 JPG（有透明存 WebP），可選畫質與尺寸，沒有變小就不存；放大 2／4 倍用本機模型 vendor/sr（Real-ESRGAN realesr-general-x4v3，TensorFlow.js WebGL，在 Worker 裡跑，不跟 nsfw 的 TensorFlow 共用），不可改回只拉大的作法。輸出上限手機 4 千萬、電腦 1.2 億像素。新檔「_壓縮」「_放大N倍」存在原圖旁邊。
