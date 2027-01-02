@@ -984,6 +984,7 @@ async function initPv(){if(pvInit)return;pvInit=true;
     fileUrl:furl,thumbUrl:p=>'surge://thumb/?path='+encodeURIComponent(p),
     removeFile:p=>api.pv_remove(p),openFile:p=>api.pv_open(p),mail:u=>api.pv_mail(u),
     setActive:on=>{window.__pvActive=on;if(on&&mirrorOn){mirrorOn=false;api.pv_active(true);}},
+    callRing:()=>{api.pv_ring().catch(()=>{});},
     openAlbum:(t,sub,list)=>pvAlbum(t,sub,list)};
   SPrivate.init(H,$('#pv-root'),{gear:true,base:'shared/'});}
 function initApps(){

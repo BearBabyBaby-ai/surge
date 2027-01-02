@@ -32,7 +32,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 940, minWidth: 1024, minHeight: 680, title: 'Surge',
     icon: path.join(__dirname, 'build', 'Surge.ico'), backgroundColor: '#dcf0fa', autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
   });
   win.setMenuBarVisibility(false);
   win.loadURL('surge://app/index.html');
@@ -172,6 +172,8 @@ h('guard:restore', id => GD.restore(id));
 h('guard:purge', id => GD.purge(id));
 h('guard:log', () => GD.log());
 h('guard:status', () => GD.status());
+// 私密來電：視窗縮小時叫回來並閃爍工作列
+h('pv:ring', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.flashFrame(true); win.once('focus', () => { if (win) win.flashFrame(false); }); } return true; });
 h('pv:active', async on => { if (on) await A.stopMirror(); return true; });
 h('app:list', () => AP.list());
 h('app:uninstall', (id) => AP.uninstall(id));

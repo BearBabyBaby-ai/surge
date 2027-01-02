@@ -16,7 +16,8 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     WebView web;
     Bridge bridge;
-    static final int REQ_CAMERA = 701;
+    static final int REQ_CAMERA = 701, REQ_MIC = 702;
+    android.webkit.PermissionRequest micAsk;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -33,7 +34,23 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         bridge = new Bridge(this, web);
         web.addJavascriptInterface(bridge, "SurgeNative");
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            /** 語音通話：只有 Surge 自己的畫面、而且只要麥克風才給；沒有權限時先問使用者 */
+            @Override
+            public void onPermissionRequest(android.webkit.PermissionRequest r) {
+                runOnUiThread(() -> {
+                    boolean mine = LocalContent.HOST.equals(r.getOrigin().getHost());
+                    String[] rs = r.getResources();
+                    if (!mine || rs.length != 1 || !android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(rs[0])) { r.deny(); return; }
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) { r.grant(rs); return; }
+                    if (micAsk != null) micAsk.deny();
+                    micAsk = r;
+                    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                });
+            }
+            @Override
+            public void onPermissionRequestCanceled(android.webkit.PermissionRequest r) { if (micAsk == r) micAsk = null; }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -120,6 +137,21 @@ public class MainActivity extends Activity {
 
     static long verCode(android.content.pm.PackageInfo pi) {
         return android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] ps, int[] rs) {
+        super.onRequestPermissionsResult(req, ps, rs);
+        if (req != REQ_MIC || micAsk == null) return;
+        android.webkit.PermissionRequest r = micAsk;
+        micAsk = null;
+        if (rs.length > 0 && rs[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) r.grant(r.getResources()); else r.deny();
+    }
+
+    @Override
+    protected void onDestroy() {
+        CallService.set(this, false, false, "");
+        super.onDestroy();
     }
 
     /** 手機返回鍵：交給畫面退回上一層，畫面沒有上一層才離開。 */

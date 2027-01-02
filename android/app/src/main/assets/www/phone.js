@@ -677,6 +677,7 @@ function pvMakeHost(info){
     removeFile:p=>call('pvRemove',{path:p}).catch(()=>{}),openFile:p=>call('open',{path:p}).catch(er=>U.toast(er.message)),
     mail:u=>call('pvMail',{url:u}).catch(er=>U.toast(er.message)),
     setActive:on=>{pvActive=on;if(on)call('serverInfo').then(i=>{if(i.on)call('serverStop');}).catch(()=>{});},
+    callAudio:(on,spk,name)=>{call('pvCall',{on:!!on,spk:!!spk,name:name||''}).catch(()=>{});},
     openAlbum:(t,sub,list)=>{list.forEach(e=>{e.loc=e.path.slice(0,e.path.lastIndexOf('/')).replace(ROOT,'內部儲存');});
       const src=listSource(t+' '+U.num(list.length)+' 個',async()=>list,{can:{rename:false}});
       src.delete=async ps=>{await phoneSource(ROOT).delete(ps);const g=new Set(ps);list=list.filter(e=>!g.has(e.path));};

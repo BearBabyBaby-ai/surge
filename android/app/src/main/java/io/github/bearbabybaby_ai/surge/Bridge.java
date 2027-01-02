@@ -185,6 +185,7 @@ public class Bridge {
             case "pvSave": return pvSave(a.optString("h"), a.getString("b64"), a.optBoolean("first"), a.optString("name"));
             case "pvClose": return pvClose(a.getString("h"));
             case "pvRemove": { File f = new File(a.getString("path")); if (f.getAbsolutePath().startsWith(pvDir().getAbsolutePath())) f.delete(); return true; }
+            case "pvCall": CallService.set(act, a.optBoolean("on"), a.optBoolean("spk"), a.optString("name")); return true;
             case "pvMail": { String u = a.getString("url"); if (!u.startsWith("mailto:")) throw new Exception("只能開啟信件"); act.startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
             case "gdStatus": return gd.status();
             case "gdLogin": return gd.login();

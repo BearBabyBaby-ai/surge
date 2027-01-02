@@ -59,6 +59,8 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    暱稱（電腦 1.0.35、手機 1.0.19 起）：第一次進私密要先取暱稱（最多 12 字，不能用防護字眼），好友、群組、邀請都只顯示暱稱，不送裝置名稱；設定可改，改了配對站即時通知好友。
    電腦端可把檔案、圖片直接拖進聊天室傳送（一次多個＝同一批），沒有路徑的圖檔（從瀏覽器等拖來）先存一份到 下載/Surge 再傳；拖文字或網址放進輸入框。
    私密連接中投影停用。手機橋接 pvDevice／pvSave／pvClose／pvRemove／pvMail，電腦 pv:* 在 desktop/main.js、desktop/lib/private.js。
+   語音通話（試用）（電腦 1.0.54（surgeNative 20）、手機 1.0.28（NATIVE 7）起，作者要的「直接連線」「不用cloudflare」「這次的語音功能 為試用」）：聊天室右上的電話鈕，只有一對一，shared/assets/www/private-call.js。聲音兩台直接連（WebRTC，STUN 只用 Google，不開 TURN／Cloudflare 轉送），配對站只傳響鈴、接聽等訊號，server/ 沒改。不錄音，只在聊天室記一行通話時間。沒通會再試兩次，還是不行就顯示「這個網路打不通，請其中一邊改用 Wi-Fi 再試」。兩邊都要開著 Surge、在線、新版。手機 CallService.java（麥克風前景服務、聽筒／擴音／耳機、靠近耳朵關螢幕），麥克風權限在 MainActivity 的 onPermissionRequest。沒有視訊、沒有推播響鈴。
+   好友名單右邊的⋯（同版，作者要的）：刪除好友（之後可再加回）、封鎖（對方再邀請也收不到，對方不會知道；沒有解除鈕）。用配對站原有的 unfriend、block。這台的聊天紀錄不刪。
 14. 問題檔案防護（2026/12/30 起，電腦 1.0.40（surgeNative 12）、手機 1.0.23）：偵測、阻擋、清除釣魚壓縮檔、偽裝檔、木馬、遠端控制與被偷開的通訊埠。
    規則共用 shared/assets/www/guard-rules.js（LINE 木馬三個藏匿點、假稅務審查／稽查名單／「請電腦查閱」檔名、雙副檔名、Rainmeter DLL 側載、壓縮檔裡的 .img/.exe/.dll 等）；
    電腦端 desktop/lib/guard.js：深度檢查排程、開機啟動、服務、WMI、程序、對外連線、開放的通訊埠、防火牆開放規則、遠端控制（木馬、AnyDesk 等、遠端桌面／協助／WinRM）、

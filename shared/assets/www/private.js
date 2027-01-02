@@ -61,12 +61,12 @@ function onWs(m){
     case 'req':st.reqs.push(m.req);render();break;
     case 'codeUsed':st.code=null;st.codeExp=0;render();break;
     case 'friend':st.friends[m.friend.uid]=m.friend;saveLists();render();break;
-    case 'unfriend':delete st.friends[m.uid];endPeer(m.uid,'unfriend');saveLists();render();break;
+    case 'unfriend':if(window.SCall)SCall.drop(m.uid);delete st.friends[m.uid];endPeer(m.uid,'unfriend');saveLists();render();break;
     case 'group':st.groups[m.group.gid]=m.group;saveLists();render();break;
     case 'left':{const g=st.groups[m.gid];if(g){g.members=g.members.filter(x=>x.uid!==m.uid);render();}break;}
     case 'signal':onSignal(m.from,m.data);break;
     case 'relay':onData(m.from,m.data);break;
-    case 'banned':st.banned=m.reason||'違規';kvSet('banned',st.banned);notifyActive();Object.keys(peers).forEach(u=>endPeer(u,'banned'));render();break;
+    case 'banned':if(window.SCall)SCall.drop();st.banned=m.reason||'違規';kvSet('banned',st.banned);notifyActive();Object.keys(peers).forEach(u=>endPeer(u,'banned'));render();break;
   }
 }
 function saveLists(){kvSet('lists',{friends:st.friends,groups:st.groups});}
@@ -104,6 +104,7 @@ function setupDc(p,dc){p.dc=dc;dc.binaryType='arraybuffer';dc.bufferedAmountLowT
 async function startOffer(p){if(typeof RTCPeerConnection==='undefined')return;const pc=mkPc(p);setupDc(p,pc.createDataChannel('surge',{ordered:true}));
   const o=await pc.createOffer();await pc.setLocalDescription(o);sig(p.uid,{k:'offer',sdp:pc.localDescription}).catch(er=>flushWaiters(p,er));}
 async function onSignal(from,d){
+  if(d&&d.k==='call'){if(window.SCall&&st.friends[from])SCall.onSig(from,d);return;}
   if(!st.friends[from]&&!sharesGroup(from))return;
   const p=getPeer(from,true);
   try{
@@ -279,7 +280,7 @@ const gearSvg='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" strok
 const backSvg='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4a3a32" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const sendSvg='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 async function lastOf(){const all=await allMsgs();const last={};all.forEach(m=>{const l=last[m.chat];if(!l||m.ts>l.ts)last[m.chat]=m;});return last;}
-function preview(m){if(!m)return '';if(m.kind==='file')return m.file.name;if(m.kind==='kick')return '已自動踢出';if(m.state==='masked')return '（訊息已遮蔽）';return m.text;}
+function preview(m){if(!m)return '';if(m.kind==='call')return m.text;if(m.kind==='file')return m.file.name;if(m.kind==='kick')return '已自動踢出';if(m.state==='masked')return '（訊息已遮蔽）';return m.text;}
 let homeSeq=0,codeBusy=false;
 async function drawHome(){const seq=++homeSeq;if(!st.nick)return drawNick();if(st.conn&&!(st.code&&st.codeExp>Date.now())&&!codeBusy){codeBusy=true;newCode().finally(()=>{codeBusy=false;});}const last=await lastOf();if(seq!==homeSeq||view.scr!=='home')return;
   const codeLeft=st.code&&st.codeExp>Date.now();
@@ -292,7 +293,7 @@ async function drawHome(){const seq=++homeSeq;if(!st.nick)return drawNick();if(s
     '<div class="card glass"><div class="ttl"><span>我的私密碼</span><span class="note">用一次就失效・10 分鐘內有效</span></div><div class="cx-code">'+(codeLeft?st.code:'－－－－－－－')+'</div><div class="cx-row"><button class="btn out" data-a="qr" style="flex:1"'+(codeLeft?'':' disabled')+'>'+U.ic('qr',null,18)+'顯示 QR Code</button><button class="btn out" data-a="code" style="flex:1">'+(codeLeft?'換一組':'產生私密碼')+'</button></div></div>'+
     '<div class="card glass"><div class="ttl"><span>輸入對方的私密碼</span><span class="note">只要輸入一次</span></div><div class="cx-row"><input class="cx-in" inputmode="numeric" maxlength="7" placeholder="7 位數字" id="cx-add"><button class="btn pri" data-a="add">'+U.ic('plus','#0f5f52',18)+'加好友</button></div></div>'+
     '<div class="cx-row" style="justify-content:space-between"><div class="seg"><button data-tab="all" class="'+(view.tab==='all'?'on':'')+'">全部</button><button data-tab="friend" class="'+(view.tab==='friend'?'on':'')+'">好友</button><button data-tab="group" class="'+(view.tab==='group'?'on':'')+'">群組</button></div>'+(view.tab==='group'?'<button class="btn out" data-a="newgroup" style="height:34px">'+U.ic('plus',null,16)+'建立群組</button>':'')+'</div>'+
-    (rows.length?rows.map(r=>'<div class="cx-f" data-chat="'+r.chat+'">'+av(r.name,r.key)+'<div class="tx"><span>'+esc(r.name)+'</span><span>'+esc(preview(r.last))+(r.last?'・'+fmtT(r.last.ts):'')+'</span></div><span class="cx-st '+(r.banned?'cx-redt':r.on?'cx-ont':'')+'"><i class="cx-dot" style="background:'+(r.banned?'#ec6b62':r.on?'#3fb1a5':'#c3c9ce')+'"></i>'+(r.banned?'已停用':r.on?'在線':'離線')+'</span></div>').join('')+'<span class="note" style="text-align:center">點好友就能聊天、傳檔案，不用再輸入碼</span>'
+    (rows.length?rows.map(r=>'<div class="cx-f" data-chat="'+r.chat+'">'+av(r.name,r.key)+'<div class="tx"><span>'+esc(r.name)+'</span><span>'+esc(preview(r.last))+(r.last?'・'+fmtT(r.last.ts):'')+'</span></div><span class="cx-st '+(r.banned?'cx-redt':r.on?'cx-ont':'')+'"><i class="cx-dot" style="background:'+(r.banned?'#ec6b62':r.on?'#3fb1a5':'#c3c9ce')+'"></i>'+(r.banned?'已停用':r.on?'在線':'離線')+'</span>'+(r.chat[0]==='u'?'<button class="cx-mo" data-a="friend" data-u="'+esc(r.key)+'" aria-label="刪除或封鎖 '+esc(r.name)+'" title="刪除、封鎖"><i></i><i></i><i></i></button>':'')+'</div>').join('')+'<span class="note" style="text-align:center">點好友就能聊天、傳檔案，不用再輸入碼</span>'
       :'<span class="note" style="text-align:center;padding:10px">'+(view.tab==='group'?'還沒有群組':'還沒有好友，把你的私密碼給對方，或輸入對方的私密碼')+'</span>')+
     '</div>';
   const inp=root.querySelector('#cx-add');if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)doAdd();});
@@ -303,6 +304,13 @@ async function newCode(){try{const r=await req({t:'code'});st.code=r.code;st.cod
 function showQr(){if(!(st.code&&st.codeExp>Date.now()))return;
   const qr=window.SQR?window.SQR.svg('surge-private:'+st.code,6):'';
   U.dialog('<h3>我的私密碼</h3>'+(qr?'<div style="display:flex;justify-content:center;background:#fff;border-radius:16px;padding:10px">'+qr+'</div>':'')+'<div class="cx-code">'+st.code+'</div><p class="note" style="text-align:center">對方在 Surge 私密頁輸入這組數字，或用 QR Code 掃描</p><div class="acts"><button class="btn pri" onclick="this.closest(\'.mask\').click()">關閉</button></div>');}
+// 好友名單右邊的⋯：刪除（之後可再加回）、封鎖（對方再邀請也收不到）
+function friendMenu(uid){const f=st.friends[uid];if(!f)return;
+  const d=U.dialog('<h3>'+esc(f.name)+'</h3><div class="cx-fm"><button class="btn out" data-a="unfriend">'+U.ic('trash','currentColor',18)+'刪除好友</button><span class="note">從兩邊的好友名單拿掉，之後輸入私密碼可以再加回來</span><button class="btn out cx-red" data-a="block">'+U.ic('x','currentColor',18)+'封鎖</button><span class="note">從兩邊的好友名單拿掉，對方再邀請你也收不到，對方不會知道被封鎖</span></div><div class="acts"><button class="btn out" data-a="no">取消</button></div>');
+  d.node.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const act=b.dataset.a;d.close();if(act==='no')return;
+    if(!await U.confirmBox(act==='block'?'封鎖「'+f.name+'」？':'刪除「'+f.name+'」？',act==='block'?'目前沒有解除封鎖的按鈕，封鎖後對方加不回你。這台的聊天紀錄會留著。':'這台的聊天紀錄會留著，再加回來就看得到。'))return;
+    try{await req({t:act,uid});}catch(er){return U.toast(er.message);}
+    if(window.SCall)SCall.drop(uid);delete st.friends[uid];endPeer(uid,'unfriend');saveLists();if(view.chat==='u:'+uid)view={scr:'home',tab:view.tab};render();U.toast(act==='block'?'已封鎖':'已刪除好友');});}
 // 暱稱：好友、群組、邀請都只顯示暱稱，不顯示裝置名稱；第一次進私密要先取暱稱
 function nickOk(n){n=String(n||'').trim();if(!n)return '請輸入暱稱';if(n.length>12)return '暱稱最多 12 個字';if(M.checkText(n))return '暱稱不能用這些字';return '';}
 async function saveNick(n){n=String(n||'').trim();const bad=nickOk(n);if(bad){U.toast(bad);return false;}const first=!st.nick;st.nick=n;kvSet('nick',n);if(first){st.online=true;kvSet('online',true);if(st.conn)wsSend({t:'status',online:true});}notifyActive();if(st.conn)wsSend({t:'name',name:n});return true;}
@@ -330,6 +338,7 @@ async function drawChat(){const seq=++chatSeq;const chat=view.chat;const info=ch
   const canSend=!info.banned&&info.on&&st.conn;
   root.innerHTML='<div class="page fixed cx" style="padding-bottom:10px">'+
     '<div class="cx-top glass"><button class="cx-ib" data-a="back" aria-label="返回">'+backSvg+'</button>'+av(info.name,info.key,36)+'<div style="flex:1;display:flex;flex-direction:column;min-width:0"><span class="ell" style="font-size:15px">'+esc(info.name)+'</span><span class="cx-st '+(info.banned?'cx-redt':info.on?'cx-ont':'')+'"><i class="cx-dot" style="background:'+(info.banned?'#ec6b62':info.on?'#3fb1a5':'#c3c9ce')+'"></i>'+stTxt+'</span></div>'+
+    (info.peer&&window.SCall?'<button class="cx-ib cx-tel" data-a="call" aria-label="語音通話（試用）" title="語音通話（試用）"'+(canSend?'':' disabled')+'>'+U.ic('tel','#0f5f52',20)+'</button>':'')+
     '<button class="cx-ib cx-alb" data-a="album" aria-label="相簿／檔案">'+U.ic('img','#0b7285',20)+'</button>'+
     '</div>'+
     (anyActive()?'<div class="banner" style="padding:6px 12px">'+U.ic('usb',null,16)+'私密在線中，投影功能已停用</div>':'')+
@@ -340,6 +349,7 @@ async function drawChat(){const seq=++chatSeq;const chat=view.chat;const info=ch
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();doSend();}});
   root.querySelectorAll('.cx-thumb[data-src]').forEach(im=>{im.src=im.dataset.src;});}
 function bubbleOf(m,group){
+  if(m.kind==='call')return '<span class="cx-time cx-clog">'+U.ic('tel','currentColor',13)+esc(m.text)+'・'+hm(m.ts)+'</span>';
   if(m.kind==='kick')return '<div class="cx-ask cx-kick"><span class="cx-redt" style="font-size:14px">偵測到'+esc(m.text)+'內容，已自動踢出對方</span><span class="note">對方的私密連線功能已停用，不能再連線任何人</span><div class="cx-row"><button class="btn out" data-a="delchat">刪除對話</button></div></div>';
   const me=m.from==='me';const cls='cx-b '+(me?'me':'you');
   const who=group&&!me?'<span class="cx-who">'+esc(nameOf(m.from))+'</span>':'';
@@ -427,7 +437,7 @@ async function onClick(e){const t=e.target;
   if(ch&&!a){view={scr:'chat',chat:ch.dataset.chat,tab:view.tab};return render();}
   if(!a)return;
   switch(a.dataset.a){
-    case 'on':case 'off':st.online=a.dataset.a==='on';kvSet('online',st.online);if(!st.online)Object.keys(peers).forEach(u=>endPeer(u,'bye',true));wsSend({t:'status',online:st.online});notifyActive();return render();
+    case 'on':case 'off':st.online=a.dataset.a==='on';kvSet('online',st.online);if(!st.online&&window.SCall)SCall.drop();if(!st.online)Object.keys(peers).forEach(u=>endPeer(u,'bye',true));wsSend({t:'status',online:st.online});notifyActive();return render();
     case 'set':view={scr:'set',tab:view.tab};return render();
     case 'back':return back();
     case 'code':return newCode();
@@ -441,6 +451,8 @@ async function onClick(e){const t=e.target;
     case 'mail':return mail();
     case 'nicksave':{const i=root.querySelector('#cx-nick');return saveNick(i&&i.value).then(ok=>ok&&render());}
     case 'nickedit':return editNick();
+    case 'friend':return friendMenu(a.dataset.u);
+    case 'call':if(window.SCall)SCall.start(view.chat.slice(2));return;
     case 'album':return openAlbum(view.chat);
     case 'addauthor':{if(!st.conn)return U.toast('還沒連上配對站');try{await req({t:'add',code:st.authorCode});U.toast('已送出好友邀請給作者');}catch(er){U.toast(er.message);}return;}
   }}
@@ -463,6 +475,8 @@ async function init(host,el,o){H=host;root=el;opts=o||{};root.addEventListener('
   if(started){render();return;}started=true;
   try{const id=await kvGet('id');if(id){st.uid=id.uid;st.tok=id.tok;}const s=await kvGet('set');if(s)set=Object.assign(set,s);const b=await kvGet('banned');if(b)st.banned=b;
     const nk=await kvGet('nick');if(nk)st.nick=nk;const on=await kvGet('online');if(on===false||(on===undefined&&!st.nick))st.online=false;const l=await kvGet('lists');if(l){st.friends=l.friends||{};Object.values(st.friends).forEach(f=>f.online=false);st.groups=l.groups||{};}}catch(e){}
+  if(window.SCall)SCall.init({sig,name:u=>(st.friends[u]||{}).name||'好友',avatar:u=>av((st.friends[u]||{}).name,u,40),me:()=>String(st.uid),ready:u=>!!(st.online&&st.nick&&!st.banned&&st.friends[u]),audio:H.callAudio,onRing:H.callRing,
+    log:(u,id,text,out)=>{if(!st.friends[u])return;const chat='u:'+u;msgPut({id:'call-'+id,chat,from:out?'me':u,ts:Date.now(),kind:'call',text}).then(()=>{st.last[chat]=Date.now();render();}).catch(()=>{});}});
   render();notifyActive();connect();}
 function mount(el){if(root&&root!==el){root.removeEventListener('click',onClick);}root=el;root.addEventListener('click',onClick);bindDrop(root);render();}
 window.SPrivate={_raw:(uid,d)=>openPeer(uid).then(p=>sendData(p,d)),init,mount,back,openSettings:()=>{view={scr:'set',tab:view.tab};render();},isActive:anyActive,_st:st};

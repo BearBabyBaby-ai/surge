@@ -1,15 +1,15 @@
 {
  "desktop": {
-  "native": 19,
-  "version": "1.0.53",
+  "native": 20,
+  "version": "1.0.54",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "92da5ed60bd3c2cf6b77e0873c37b5e74057f6e7d94641046b512b4a70e7ca0e",
-   "renderer/desktop.js": "5e66bbab4b62f0e8ef1e597bb30648fd15f3780ad58a8dd5dc45e31a8c61b99f",
-   "renderer/index.html": "28a9983fa0c0c455a52edaac6a8476ab0a13d2e7848696a8f0655a25f0fd1e41",
+   "renderer/desktop.js": "c0a04524aaf421e9aecbb9987075ab70d11f17bd738f617567d139c331079924",
+   "renderer/index.html": "1752dae42cac4297205b823218d6323826e193a14b05b0336b4e52fad886c789",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "f1052172e980bb53ffa87a7f8476b26b10dd1b4aef6744ef7eb258cdb679d93b",
    "shared/fonts/LICENSE-Huninn.txt": "b4b3aa4617579ebb0a834598debb117a940efab42a95fd898a579cf6edbfa4fe",
@@ -136,9 +136,10 @@
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
    "shared/pdftools.css": "4425f06ae97031362f85571135b33270595eec085879773f28b7ae683ae5c25b",
    "shared/pdftools.js": "5a535d2fc50a490b890534e2c5e34dff6d349e2a3a9ad43bff058e73a64e241b",
+   "shared/private-call.js": "6422dc429fbeaa1e243a4ba02cc26cb488696f192eea0ee03704322b2b95de41",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
-   "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
-   "shared/private.js": "8d3a4bd1b60639b276c8ccb0958a53268e1d95c6ebf1cd6886215c8105627f04",
+   "shared/private.css": "64c422552c5dbe9a68b6f96ef41d1b93d3dbca5cb4ca78d9fdd99409559b569f",
+   "shared/private.js": "eb1dd222dd44968d4ae7dfe24d5cef4febe0ead6d7631800c296cabc4236587d",
    "shared/surge.css": "c9b1333e18d55ba26f3ebc7398bcbf64a28ee30f7bbacab979327a1fad02d0d9",
    "shared/treemap.js": "d18806ed09bfedd848e655ba092c3898814eeddbfe8acb800d0ad2490d2bc9c3",
    "shared/ui.js": "8d3d7c437aa08762b96237f116136d62b448e7db6c8f1577382ed2c92660f5d6",
@@ -342,11 +343,11 @@
   }
  },
  "phone": {
-  "native": 6,
-  "version": "1.0.27",
+  "native": 7,
+  "version": "1.0.28",
   "files": {
    "www/index.html": [
-    "c410e129eef80a04e4386d17713ac99287dfdde540375309ce16402ad921eb2f",
+    "c1a6e60a1c2482eee0b44b388465d7804bd298ea3a48d07b8b1ebdab2b43530f",
     "android/app/src/main/assets/www/index.html"
    ],
    "www/phone.css": [
@@ -354,7 +355,7 @@
     "android/app/src/main/assets/www/phone.css"
    ],
    "www/phone.js": [
-    "fa6e0048ebb116528c94cf756eb229aa67b0315c53ea15ea6fb3f21c45a82536",
+    "cbdc50e4bd8ddfa7376b55293d17268d19e998e2e0e698d7cf5eba28d683c41e",
     "android/app/src/main/assets/www/phone.js"
    ],
    "www/explorer.js": [
@@ -857,16 +858,20 @@
     "5a535d2fc50a490b890534e2c5e34dff6d349e2a3a9ad43bff058e73a64e241b",
     "shared/assets/www/pdftools.js"
    ],
+   "www/private-call.js": [
+    "6422dc429fbeaa1e243a4ba02cc26cb488696f192eea0ee03704322b2b95de41",
+    "shared/assets/www/private-call.js"
+   ],
    "www/private-mod.js": [
     "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
     "shared/assets/www/private-mod.js"
    ],
    "www/private.css": [
-    "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
+    "64c422552c5dbe9a68b6f96ef41d1b93d3dbca5cb4ca78d9fdd99409559b569f",
     "shared/assets/www/private.css"
    ],
    "www/private.js": [
-    "8d3a4bd1b60639b276c8ccb0958a53268e1d95c6ebf1cd6886215c8105627f04",
+    "eb1dd222dd44968d4ae7dfe24d5cef4febe0ead6d7631800c296cabc4236587d",
     "shared/assets/www/private.js"
    ],
    "www/surge.css": [

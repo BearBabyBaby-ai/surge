@@ -1,8 +1,8 @@
 {
   "name": "surge",
   "productName": "Surge",
-  "version": "1.0.53",
-  "surgeNative": 19,
+  "version": "1.0.54",
+  "surgeNative": 20,
   "description": "Surge 電腦端：手機投影、檔案共用、檔案總管、檔案分析",
   "main": "main.js",
   "author": "BearBabyBaby-ai",
