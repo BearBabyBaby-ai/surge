@@ -1,7 +1,7 @@
 {
  "desktop": {
   "native": 19,
-  "version": "1.0.52",
+  "version": "1.0.53",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
@@ -134,8 +134,8 @@
    "shared/img/coral.png": "3df006a5bac658a7b17720b9eb1c8bea18a5998f35779394ca970f7eaf715061",
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
-   "shared/pdftools.css": "ffef1351da463ab165c235d1512b66fb09f02bded1974674504b55cb05b5c181",
-   "shared/pdftools.js": "f96a4d1ccdab3cc3dbcaf41fc6587df6ed4839f8911881ab0fe821f5f3c3b63d",
+   "shared/pdftools.css": "4425f06ae97031362f85571135b33270595eec085879773f28b7ae683ae5c25b",
+   "shared/pdftools.js": "5a535d2fc50a490b890534e2c5e34dff6d349e2a3a9ad43bff058e73a64e241b",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
    "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
    "shared/private.js": "8d3a4bd1b60639b276c8ccb0958a53268e1d95c6ebf1cd6886215c8105627f04",
@@ -336,7 +336,7 @@
    "shared/vendor/pdf/standard_fonts/LiberationSans-Italic.ttf": "832b4406dbef23628800d3aaad21048534ac84d7e3ad955be83b8172ed8ef512",
    "shared/vendor/pdf/standard_fonts/LiberationSans-Regular.ttf": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f",
    "shared/vendor/qrcode.js": "1aef391e5376470d5713edfb28815a59810b9799cd73be6e50f611e4e123126f",
-   "shared/vendor/sr/sr-worker.js": "5d62bdebe228e423653577e782a95349b622a79fe859d45816bdc75998057142",
+   "shared/vendor/sr/sr-worker.js": "955f138f13181dc2b10fd3a6461c946d62f6851204f6d9c59ca8f1d16e3f9db1",
    "shared/vendor/sr/sr.bin": "24462fcef916ada01ad33b2fd3227e9f181c42d173ba5c89fbc8988922906401",
    "shared/vendor/sr/tf.min.js": "300dfae273d20b4046f46a06d735688f03675a807561e9bcb5f664eb2f3d2831"
   }
@@ -850,11 +850,11 @@
     "shared/assets/www/img/logo.png"
    ],
    "www/pdftools.css": [
-    "ffef1351da463ab165c235d1512b66fb09f02bded1974674504b55cb05b5c181",
+    "4425f06ae97031362f85571135b33270595eec085879773f28b7ae683ae5c25b",
     "shared/assets/www/pdftools.css"
    ],
    "www/pdftools.js": [
-    "f96a4d1ccdab3cc3dbcaf41fc6587df6ed4839f8911881ab0fe821f5f3c3b63d",
+    "5a535d2fc50a490b890534e2c5e34dff6d349e2a3a9ad43bff058e73a64e241b",
     "shared/assets/www/pdftools.js"
    ],
    "www/private-mod.js": [
@@ -1658,7 +1658,7 @@
     "shared/assets/www/vendor/qrcode.js"
    ],
    "www/vendor/sr/sr-worker.js": [
-    "5d62bdebe228e423653577e782a95349b622a79fe859d45816bdc75998057142",
+    "955f138f13181dc2b10fd3a6461c946d62f6851204f6d9c59ca8f1d16e3f9db1",
     "shared/assets/www/vendor/sr/sr-worker.js"
    ],
    "www/vendor/sr/sr.bin": [

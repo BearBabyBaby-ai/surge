@@ -157,6 +157,29 @@ function sortable(box,sel,move){ // 拖動調整順序：滑鼠直接拖，手�
     const cancel=()=>end();
     window.addEventListener('pointermove',mv,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',cancel);box.addEventListener('touchmove',tm,{passive:false});});}
 
+// ---------- 背景工作：圖片壓縮、放大。右下角一條進度條，不擋畫面，換分頁也繼續；一次做一件，其他排隊 ----------
+const JOBS=[];let jobOn=false,jobBox=null;
+function addJob(act,files,work){
+  if(!jobBox||!jobBox.isConnected){jobBox=U.el('<div class="pt-jobs'+(H.phone?' ph':'')+'"></div>');document.body.appendChild(jobBox);}
+  const j={act,files:files.map(f=>({path:f.path,name:f.name,size:f.size})),work,i:0,stop:false};
+  j.el=U.el('<div class="pt-job"><div class="r"><span class="n"></span><button class="btn out" data-j="x">停止</button></div><div class="b"><i></i></div><div class="m"></div></div>');jobBox.appendChild(j.el);
+  const n=$q(j.el,'.n'),t=$q(j.el,'.m'),b=$q(j.el,'.b i'),c=j.files.length;n.textContent=act+' '+(c>1?c+' 張圖片':j.files[0].name);t.textContent='排隊中';
+  j.say=(p,x)=>{const f=j.files[j.i];n.textContent=act+(c>1?' '+(j.i+1)+' / '+c:'')+' '+f.name;t.textContent=Math.floor(p*100)+'%'+(x?'，'+x:'');b.style.width=(j.i+p)/c*100+'%';};
+  $q(j.el,'[data-j]').onclick=()=>{j.stop=true;if(j.cancel)j.cancel();if(JOBS.includes(j)){JOBS.splice(JOBS.indexOf(j),1);j.el.remove();}};
+  JOBS.push(j);nextJob();}
+async function nextJob(){if(jobOn)return;const j=JOBS.shift();if(!j)return;jobOn=true;const bad=[];let path='',ok=0,a=0,b=0,note='';
+  for(;j.i<j.files.length&&!j.stop;j.i++){const f=j.files[j.i];j.say(0,'');await tick();
+    try{if(/\.gif$/i.test(f.name))throw fail('GIF 動圖不支援');const r=await j.work(f,await bitmapOf(f),j);if(j.stop)break;path=await H.save(H.dirOf(f.path),'',r[0],r[1]);ok++;a+=f.size;b+=r[1].length;note=r[2];}
+    catch(e){if(j.stop)break;console.error(e);bad.push('「'+f.name+'」'+String(e&&e.message||e).replace('「'+f.name+'」',''));}finally{f.bytes=null;j.cancel=null;}}
+  if(j.w){j.w.terminate();j.w=null;}
+  const sz=U.size(a)+' → '+U.size(b),nm=ok===1?path.split(/[\\/]/).pop():ok+' 張圖片';
+  if(!ok&&!bad.length)j.el.remove(); // 按停止，什麼都還沒存
+  else{j.el.classList.add(ok?'ok':'bad');j.el.innerHTML='<div class="r"><span class="n"></span>'+(ok?'<button class="btn pri" data-j="d">打開資料夾</button>':'')+'<button class="pt-mini" data-j="x" aria-label="關閉">'+U.ic('x','currentColor',15)+'</button></div><div class="m"></div>';
+    $q(j.el,'.n').textContent=ok?(j.stop?'已停止，存好 ':j.act+'完成 ')+nm:j.act+'沒有完成';$q(j.el,'.m').textContent=(ok?(ok===1?note+'｜':'')+sz:'')+(bad.length?(ok?'。':'')+'沒有做：'+bad.join('；'):'');
+    j.el.onclick=e=>{const k=e.target.closest('[data-j]');if(!k)return;j.el.remove();if(k.dataset.j==='d'){if(ok===1)H.reveal(path);else H.openDir(H.dirOf(path));}};
+    if(!bad.length)setTimeout(()=>j.el.remove(),30000);}
+  jobOn=false;nextJob();}
+
 function toolName(id){return TOOLS.find(t=>t[0]===id);}
 
 /** 開一個工具。root 是空的容器；回傳 {destroy, addFiles, pick} */
@@ -356,24 +379,14 @@ function mount(root,id,init){
     if(!ok)throw fail(no);
     if(!img&&fs.length===1)done(path,'轉換完成');else doneDir(path,bad.length?'部分完成':'轉換完成',(img?'共 '+pg+' 張圖片':'共 '+ok+' 個 PDF')+(no?'。'+no:''));}
   const hasAlpha=bm=>{const k=Math.min(1,600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bm,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i]<250)return true;return false;};
-  /** 一張一張做，有失敗的繼續做下一張，最後一起說明；work 回傳 [檔名, 內容, 說明] */
-  async function eachImage(title,work){const fs=S.files.slice(),bad=[];let path='',ok=0,a=0,b=0,note='';const p=progress(title);
-    try{let i=0;for(const f of fs){const at=fs.length>1?'（'+(++i)+' / '+fs.length+'）':'';p.f(title+at);await tick();
-      try{if(/\.gif$/i.test(f.name))throw fail('GIF 動圖不支援');const bm=await bitmapOf(f),r=await work(f,bm,t=>p.f(title+at+' '+t));path=await H.save(H.dirOf(f.path),'',r[0],r[1]);ok++;a+=f.size;b+=r[1].length;note=r[2]||'';}
-      catch(e){if(e.message==='cancel')throw e;bad.push('「'+f.name+'」'+String(e.message||e).replace('「'+f.name+'」',''));}finally{f.bytes=null;}}
-    }finally{p.d();}
-    const no=bad.length?'沒有做：'+bad.join('；'):'';if(!ok)throw fail(no);
-    const sz=(note?note+'｜':'')+U.size(a)+' → '+U.size(b);
-    if(fs.length===1)done(path,'完成',sz);else doneDir(path,bad.length?'部分完成':'完成','共 '+ok+' 張｜'+U.size(a)+' → '+U.size(b)+(no?'。'+no:''));}
-  function doShrink(){return eachImage('壓縮中…',async(f,bm)=>{const k=+o.px,al=hasAlpha(bm),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bm,0,0,c.width,c.height);bm.close();
-    const b=await bytesOf(await toBlob(c,al?'image/webp':'image/jpeg',+o.q)),n=c.width+'×'+c.height;c.width=0;if(b.length>=f.size)throw fail('已經很小，再壓也不會變小');return [stem(f.name)+'_壓縮.'+(al?'webp':'jpg'),b,n];});}
-  async function doEnlarge(){const s=+o.by,big=H.phone?4e7:1.2e8;let w=null,stop=null;
-    const btn=()=>{const d=document.querySelector('.busy > div');if(d&&!d.querySelector('.bstop')){const n=U.el('<button class="btn out bstop" style="height:34px;margin-left:8px">停止</button>');n.onclick=()=>{if(stop)stop();};d.appendChild(n);}};
-    try{await eachImage('放大中…',async(f,bm,say)=>{const W=bm.width*s,Q=bm.height*s;if(W*Q>big||Math.max(W,Q)>16000)throw fail('原本是 '+bm.width+'×'+bm.height+'，放大 '+s+' 倍會太大，'+(s>2?'請改選 2 倍':(H.phone?'這支手機':'這台電腦')+'的記憶體不夠'));
-      const al=hasAlpha(bm),ty=/\.webp$/i.test(f.name)?'webp':al||/\.(png|bmp)$/i.test(f.name)?'png':'jpeg';btn();
-      if(!w)w=new Worker(new URL(H.base+'vendor/sr/sr-worker.js',location.href));const t0=Date.now();let p0=0;
-      const blob=await new Promise((ok,no)=>{stop=()=>{w.terminate();w=null;no(fail('cancel'));};w.onerror=()=>no(fail('放大失敗'));w.onmessage=e=>{const d=e.data;if(d.blob)ok(d.blob);else if(d.err)no(fail(d.err));else{let t=Math.floor(d.p*100)+'%';if(!p0)p0=[d.p,Date.now()];else{const left=(Date.now()-p0[1])/(d.p-p0[0])*(1-d.p)/1000;if(left>3)t+='，約剩 '+(left>=90?Math.round(left/60)+' 分鐘':Math.ceil(left)+' 秒');}say(t);}};w.postMessage({bitmap:bm,scale:s,type:'image/'+ty,alpha:al},[bm]);});
-      return [stem(f.name)+'_放大'+s+'倍.'+(ty==='jpeg'?'jpg':ty),await bytesOf(blob),W+'×'+Q];});}finally{if(w)w.terminate();}}
+  function doShrink(){const k=+o.px,q=+o.q;addJob('壓縮',S.files,async(f,bm)=>{const al=hasAlpha(bm),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bm,0,0,c.width,c.height);bm.close();
+    const b=await bytesOf(await toBlob(c,al?'image/webp':'image/jpeg',q)),n=c.width+'×'+c.height;c.width=0;if(b.length>=f.size)throw fail('已經很小，再壓也不會變小');return [stem(f.name)+'_壓縮.'+(al?'webp':'jpg'),b,n];});}
+  function doEnlarge(){const s=+o.by,big=H.phone?4e7:1.2e8;
+    addJob('放大',S.files,async(f,bm,j)=>{const W=bm.width*s,Q=bm.height*s;if(W*Q>big||Math.max(W,Q)>16000)throw fail('原本是 '+bm.width+'×'+bm.height+'，放大 '+s+' 倍會太大，'+(s>2?'請改選 2 倍':(H.phone?'這支手機':'這台電腦')+'的記憶體不夠'));
+      const al=hasAlpha(bm),ty=/\.webp$/i.test(f.name)?'webp':al||/\.(png|bmp)$/i.test(f.name)?'png':'jpeg';
+      if(!j.w)j.w=new Worker(new URL(H.base+'vendor/sr/sr-worker.js',location.href));const w=j.w;let p0=0;
+      const blob=await new Promise((ok,no)=>{j.cancel=()=>no(fail('cancel'));w.onerror=()=>no(fail('放大失敗'));w.onmessage=e=>{const d=e.data;if(d.blob)ok(d.blob);else if(d.err)no(fail(d.err));else{let t='';if(!p0)p0=[d.p,Date.now()];else{const left=(Date.now()-p0[1])/(d.p-p0[0])*(1-d.p)/1000;if(left>3)t='約剩 '+(left>=90?Math.round(left/60)+' 分鐘':Math.ceil(left)+' 秒');}j.say(d.p,t);}};w.postMessage({bitmap:bm,scale:s,type:'image/'+ty,alpha:al},[bm]);});
+      return [stem(f.name)+'_放大'+s+'倍.'+(ty==='jpeg'?'jpg':ty),await bytesOf(blob),W+'×'+Q];});}
   async function doToImg(){const c=chosen(),f=F();if(!c.length)throw fail('先勾選要轉的頁面');const p=progress('轉換中…');let path='';try{const w=Math.max(2,String(f.count).length);let i=0;for(const x of c){p.f('轉換中 '+(++i)+' / '+c.length);const v=(await f.pdf.getPage(x.n)).getViewport({scale:1}),cv=await renderPage(f,x.n,v.width/72*+o.dpi),b=await bytesOf(await toBlob(cv,o.fmt==='png'?'image/png':'image/jpeg',.92));cv.width=0;path=await H.save(H.dirOf(f.path),'',stem(f.name)+'_'+pad(x.n,w)+'.'+o.fmt,b);}}finally{p.d();}doneDir(path,'轉換完成','共 '+c.length+' 張圖片');}
   async function doImgPdf(){const p=progress('製作中…');try{const L=await lib(),d=await L.PDFDocument.create();let i=0;for(const f of S.files){p.f('製作中 '+(++i)+' / '+S.files.length);await tick();const im=await embedImage(d,f);f.bytes=null;
       if(o.paper==='same'){const k=Math.min(.75,14400/Math.max(im.width,im.height));d.addPage([im.width*k,im.height*k]).drawImage(im,{x:0,y:0,width:im.width*k,height:im.height*k});continue;}

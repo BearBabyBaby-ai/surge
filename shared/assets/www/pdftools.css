@@ -102,3 +102,14 @@
 .pt-d .pt-row{grid-template-columns:minmax(0,1fr);gap:7px}
 .pt-d .pt-row>span:first-child{font-size:16px}
 .pt-d .pt-go .btn{height:52px}
+/* 背景工作的進度條 */
+.pt-jobs{position:fixed;right:42px;bottom:96px;z-index:60;width:286px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.pt-jobs.ph{left:12px;right:12px;bottom:auto;top:10px;width:auto}
+.pt-job{pointer-events:auto;background:rgba(255,252,242,.98);border:2px solid #fff;border-radius:18px;padding:9px 12px;box-shadow:0 8px 20px rgba(90,130,110,.3);display:flex;flex-direction:column;gap:7px;font-size:13px}
+.pt-job .r{display:flex;align-items:center;gap:8px}
+.pt-job .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-job .btn{height:28px;font-size:13px;padding:0 10px;flex-shrink:0}
+.pt-job .b{height:8px;border-radius:999px;background:var(--g-l);overflow:hidden}
+.pt-job .b i{display:block;height:100%;width:0;border-radius:999px;background:var(--teal);transition:width .3s}
+.pt-job .m{font-size:12px;color:var(--mut);line-height:1.5;max-height:110px;overflow:auto}
+.pt-job.bad .n{color:var(--r-t)}

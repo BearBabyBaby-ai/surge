@@ -11,14 +11,22 @@ async function load() {
   for (let i = 0; i < u.length; i++) { const h = u[i], s = h >> 15 ? -1 : 1, e = h >> 10 & 31, m = h & 1023; f[i] = s * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); }
   let o = 0; const t = s => { const n = s.reduce((a, c) => a * c, 1), x = tf.tensor(f.subarray(o, o + n), s); o += n; return x; };
   const L = []; for (let i = 0; i < 34; i++) { const a = i ? 64 : 3, c = i === 33 ? 48 : 64; L.push([t([3, 3, a, c]), t([c]), i < 33 ? t([c]) : null]); }
-  return (img, scale) => tf.tidy(() => {
-    const x = tf.browser.fromPixels(img).toFloat().div(255).expandDims(0); let y = x;
-    for (const [w, b, p] of L) { y = tf.add(tf.conv2d(y, w, 1, 'same'), b); if (p) y = tf.prelu(y, p); }
-    y = y.reshape([N, N, 3, 4, 4]).transpose([0, 3, 1, 4, 2]).reshape([1, N * 4, N * 4, 3]);
-    y = tf.add(y, tf.image.resizeNearestNeighbor(x, [N * 4, N * 4]));
-    if (scale === 2) y = tf.avgPool(y, 2, 2, 'valid');
-    return tf.clipByValue(y, 0, 1).squeeze().slice([M * scale, M * scale, 0], [T * scale, T * scale, 3]);
-  });
+  const gp = tf.backend().gpgpu;
+  // 每層算完就等顯示晶片做完、讓出來，別的畫面才不會卡住
+  return async (img, scale) => {
+    const x = tf.tidy(() => tf.browser.fromPixels(img).toFloat().div(255).expandDims(0)); let y = x;
+    for (const [w, b, p] of L) {
+      const z = tf.tidy(() => { const c = tf.add(tf.conv2d(y, w, 1, 'same'), b); return p ? tf.prelu(c, p) : c; });
+      if (y !== x) y.dispose(); y = z; await gp.createAndWaitForFence(); await new Promise(r => setTimeout(r, 0));
+    }
+    const out = tf.tidy(() => {
+      let v = y.reshape([N, N, 3, 4, 4]).transpose([0, 3, 1, 4, 2]).reshape([1, N * 4, N * 4, 3]);
+      v = tf.add(v, tf.image.resizeNearestNeighbor(x, [N * 4, N * 4]));
+      if (scale === 2) v = tf.avgPool(v, 2, 2, 'valid');
+      return tf.clipByValue(v, 0, 1).squeeze().slice([M * scale, M * scale, 0], [T * scale, T * scale, 3]);
+    });
+    x.dispose(); y.dispose(); return out;
+  };
 }
 onmessage = async e => {
   const { bitmap: bm, scale: s, type, alpha } = e.data;
@@ -32,7 +40,7 @@ onmessage = async e => {
     const nx = Math.ceil(W / T), ny = Math.ceil(H / T); let n = 0;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const d = x.getImageData(i * T, j * T, N, N), p = d.data; for (let k = 3; k < p.length; k += 4) p[k] = 255;
-      const t = net(d, s), px = await tf.browser.toPixels(t); t.dispose();
+      const t = await net(d, s), px = await tf.browser.toPixels(t); t.dispose();
       g.putImageData(new ImageData(px, T * s, T * s), i * T * s, j * T * s);
       postMessage({ p: ++n / (nx * ny) });
     }
