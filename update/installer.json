@@ -1,15 +1,15 @@
 {
  "desktop": {
-  "version": "1.0.49",
+  "version": "1.0.50",
   "main": {
-   "file": "Surge_電腦版_1.0.49.exe",
-   "sha256": "7490049e7ddd57430608a559c1ccbea54229a0942576b3ce1dc89758bd54134d",
-   "size": 99607488
+   "file": "Surge_電腦版_1.0.50.exe",
+   "sha256": "497025360f554b0d049ec81f383c229df852d6593d9cfc1e7a96958f0a52d8f4",
+   "size": 99609528
   },
   "outdoor": {
-   "file": "Surge_電腦外出版_1.0.49.exe",
-   "sha256": "ecb67f5521fe4e2f30a9a9b83ae1e53008f00d0bbefa56d8c0ac16f3a126013a",
-   "size": 99607608
+   "file": "Surge_電腦外出版_1.0.50.exe",
+   "sha256": "6f75e47d3aa30d3f4c59ab1acb84f8f1bf66b7083c6f87764d82933651f24c31",
+   "size": 99609720
   }
  },
  "phone": {
