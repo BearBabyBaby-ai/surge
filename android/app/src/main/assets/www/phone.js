@@ -83,7 +83,7 @@ function phoneSource(root,rootLabel,extra){
     actions:[]
   };
   if(root!==ROOT){s.destSource=phoneSource(ROOT);}
-  if(pickMode){s.actions=[{label:'選取',pri:true,need:'file',run:sel=>call('pickResult',{paths:sel.map(e=>e.path)})}];s.can={};}
+  if(pickMode){s.actions=[{label:'選取',pri:true,need:'file',run:sel=>call('pickResult',{paths:sel.map(e=>e.path)})}];s.can={};s.picking=true;}
   else s.actions=[{label:'上傳雲端',k:'o',need:'sel',run:sel=>cloudUpload(sel)}];
   return Object.assign(s,extra||{});
 }
@@ -378,7 +378,7 @@ const PDF_CHUNK=786432; // 一次送給底層的大小（3 的倍數，base64 �
 async function pdfSend(u,fn){for(let o=0,k=0;o<u.length||!k;o+=PDF_CHUNK,k++)await fn(pdfB64(u.subarray(o,o+PDF_CHUNK)),k===0,o+PDF_CHUNK>=u.length);}
 window.SPdf.init({phone:true,base:'',
   pick:o=>new Promise(res=>{let done=false;const img=o.kind==='image';const ok=l=>{done=true;pop();res(l.map(e=>({name:e.name,size:e.size,path:e.path})));};
-    const src=catSource(img?'image':'doc',img?'圖片':' PDF',img?null:e=>/\.pdf$/i.test(e.name));src.can={};src.actions=o.multi?[{label:'選取',pri:true,need:'file',run:ok}]:[];if(!o.multi)src.open=e=>ok([e]);
+    const src=catSource(img?'image':'doc',img?'圖片':' PDF',img?null:e=>/\.pdf$/i.test(e.name));src.can={};src.picking=!!o.multi;src.actions=o.multi?[{label:'選取',pri:true,need:'file',run:ok}]:[];if(!o.multi)src.open=e=>ok([e]);
     const scr=explorerScreen(o.title,o.multi?'可以選很多個':'',src,{multi:o.multi,pick:false,prefsKey:'pdf-'+o.kind,view:img?'md':'list'});const od=scr.destroy;scr.destroy=()=>{if(od)od();if(!done)res([]);};push(scr);}),
   url:p=>'/file?path='+enc(p),thumb:p=>'/thumb?path='+enc(p),decodeUrl:p=>'/jpg?path='+enc(p),
   save:async(dir,sub,name,bytes,fresh)=>{let h='';await pdfSend(bytes,async(b64,first,last)=>{h=await call('pdfSave',first?{first,last,dir,sub,name,fresh:!!fresh,b64}:{h,last,b64});});return h;},

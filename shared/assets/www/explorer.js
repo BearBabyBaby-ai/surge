@@ -32,8 +32,10 @@ Explorer.prototype.build=function(){
   '</div><div class="ex-body"></div>'+(o.desktop?'':'<div class="ex-acts glass"></div>');
   this.body=ex.querySelector('.ex-body'); this.crumbs=ex.querySelector('.ex-crumbs'); this.batch=ex.querySelector('.ex-batch'); this.acts=ex.querySelector('.ex-acts');
   this.search=ex.querySelector('.ex-search input');
-  ex.addEventListener('click',e=>{const a=e.target.closest('.ex-top [data-a],.ex-sv [data-a]');if(!a)return;
-    const k=a.dataset.a; if(k==='sortv'||k==='sortv2')this.svSheet(); else if(k==='multi')this.setMulti(!this.multi); else if(k==='all')this.selectAll(); else if(k==='cancel')this.setMulti(false); else if(k==='up')this.up(); else if(k==='sfind')this.toggleFind();});
+  // 手機選檔案（src.picking）：已選、全選、取消多選、選取收成最下面一列，中間留給檔案
+  if(!o.desktop&&this.src.picking){this.batch.classList.add('ex-pick');this.batch.appendChild(U.el('<button class="btn pri" data-a="ok">選取</button>'));ex.insertBefore(this.batch,this.acts);}
+  ex.addEventListener('click',e=>{const a=e.target.closest('.ex-top [data-a],.ex-sv [data-a],.ex-batch [data-a]');if(!a)return;
+    const k=a.dataset.a; if(k==='sortv'||k==='sortv2')this.svSheet(); else if(k==='multi')this.setMulti(!this.multi); else if(k==='all')this.selectAll(); else if(k==='cancel')this.setMulti(false); else if(k==='ok'){const x=(this.src.actions||[])[0];if(x)x.run(this.selected(),this);} else if(k==='up')this.up(); else if(k==='sfind')this.toggleFind();});
   this.crumbs.addEventListener('click',e=>{const a=e.target.closest('a[data-p]');if(a)this.go(a.dataset.p);});
   let st; this.search.addEventListener('input',()=>{clearTimeout(st);st=setTimeout(()=>{this.q=this.search.value.trim();this.deep=null;this.render();},150);});
   if(!o.desktop)this.search.addEventListener('blur',()=>{if(!this.search.value.trim())this.ex.classList.remove('sopen');});
@@ -262,9 +264,10 @@ Explorer.prototype.paintSel=function(){
   this.body.querySelectorAll('[data-ix]').forEach(n=>n.classList.toggle('sel',this.sel.has(n.dataset.p)));
   const s=this.selected(), show=this.multi||s.length>0;
   this.batch.classList.toggle('hidden',!show);
-  if(show){const tot=s.reduce((a,e)=>a+(e.dir?0:(e.size||0)),0);this.batch.querySelector('span').textContent='已選 '+U.num(s.length)+' 個'+(tot?'｜'+U.size(tot):'');
+  if(show){const tot=s.reduce((a,e)=>a+(e.dir?0:(e.size||0)),0);this.batch.querySelector('span').textContent='已選 '+U.num(s.length)+' 個'+(tot&&!this.batch.classList.contains('ex-pick')?'｜'+U.size(tot):'');
     const all=this.shown.length&&s.length===this.shown.length;this.batch.querySelector('[data-a="all"]').textContent=all?'全不選':'全選';
     this.batch.querySelector('[data-a="cancel"]').textContent=this.multi?'取消多選':'取消選取';}
+  const okb=this.batch.querySelector('[data-a="ok"]');if(okb){okb.disabled=!s.length||s.some(e=>e.dir);}
   this.renderActs();
 };
 Explorer.prototype.actList=function(){
@@ -282,6 +285,7 @@ Explorer.prototype.actList=function(){
   return a;
 };
 Explorer.prototype.renderActs=function(){
+  if(!this.opt.desktop&&this.src.picking){this.acts.classList.add('hidden');return;}
   const a=this.actList(), n=this.selected().length; this._acts=a;
   const isDis=x=>x.dis||(x.need==='sel'&&!n)||(x.need==='one'&&n!==1)||(x.need==='file'&&(!n||this.selected().some(e=>e.dir)));
   // 手機：沒在多選時只留現在按得了的鈕，收成一列
