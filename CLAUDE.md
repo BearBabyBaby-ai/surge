@@ -81,3 +81,4 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    快速列印：預設印表機是名稱含 L5190 的那台，沒有才用系統預設；紙張大小（預設 A4）、列印範圍（全部或 1-3,5）、份數、彩色／黑白、單面／雙面。每頁先畫成 300 dpi 整張紙（四周留 3.4 mm）再送，份數由 Surge 展開成頁序。
    Epson L5190：最大 Legal，選它時沒有 A3、B4；沒有自動雙面，雙面是先印單數頁、提示翻面再印雙數頁。
    手機列印 Ipp.java（純 Java 的 IPP 用戶端，直接連印表機 631 埠，送 PWG Raster／URF／JPEG）＋ PdfHost.java（_ipp._tcp 尋找印表機、存檔、Android 系統列印）；找不到時可輸入網路位址，或用「Android 系統列印」。電腦列印 desktop/lib/print.js（已安裝的印表機，隱藏視窗靜默列印；紙張與雙面能力問 System.Drawing.Printing）。
+   GitHub 單檔上限 100 MB（104857600 位元組），電腦安裝檔要放 download 所以不能超過：package.json 的 electronLanguages 只留 zh-TW、en-US（1.0.48 起）。

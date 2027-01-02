@@ -23,6 +23,7 @@
   "build": {
     "appId": "io.github.bearbabybaby_ai.surge",
     "productName": "Surge",
+    "electronLanguages": ["zh-TW", "en-US"],
     "artifactName": "surge-setup.${ext}",
     "directories": { "output": "dist" },
     "files": ["main.js", "preload.js", "lib/**", "renderer/**", "package.json"],
