@@ -1,2 +1,5 @@
 qrcode.js — qrcode-generator 1.4.4, Copyright (c) 2009 Kazuhiko Arase, MIT License
 nsfw/nsfwjs.min.js、model.min.js、group1-shard1of1.min.js — NSFWJS 4.4.0, Copyright (c) Infinite Red, MIT License；內含 TensorFlow.js（Apache License 2.0）
+pdf/pdf.min.js、pdf.worker.min.js、cmaps、standard_fonts — PDF.js 4.10.38, Copyright Mozilla Foundation, Apache License 2.0（cmaps、standard_fonts 的授權檔在各自資料夾）
+pdf/pdf-lib.min.js — @cantoo/pdf-lib 2.11.1, Copyright (c) 2019 Andrew Dillon and contributors, MIT License
+pdf/fontkit.min.js — @cantoo/fontkit, Copyright (c) Devon Govett and contributors, MIT License

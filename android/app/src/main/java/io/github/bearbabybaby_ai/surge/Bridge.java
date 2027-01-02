@@ -174,6 +174,13 @@ public class Bridge {
             case "pcRequest": return pcRequest(a.getString("url"), a.optString("method", "GET"), a.optString("body", null), a.optString("code"));
             case "pcDownload": return pcDownload(a.getString("url"), a.getString("name"), a.optString("code"), a.optString("dir"));
             case "pcUpload": return pcUpload(a.getString("url"), a.getString("path"), a.optString("code"));
+            case "pdfSave": return pdf().save(a);
+            case "prnFind": return pdf().find();
+            case "prnAdd": return pdf().add(a.getString("host"));
+            case "prnBegin": return pdf().begin();
+            case "prnPage": pdf().page(a.getString("job"), a.getInt("n"), a.getString("b64"), a.optBoolean("first")); return true;
+            case "prnGo": return pdf().go(a);
+            case "prnEnd": pdf().end(a.getString("job")); return true;
             case "pvDevice": return pvDevice();
             case "pvSave": return pvSave(a.optString("h"), a.getString("b64"), a.optBoolean("first"), a.optString("name"));
             case "pvClose": return pvClose(a.getString("h"));
@@ -903,6 +910,10 @@ public class Bridge {
         if (st >= 400) throw new Exception("上傳失敗 " + st);
         return true;
     }
+
+    // ---------- PDF 工具：存檔、尋找印表機、列印 ----------
+    private PdfHost pdfHost;
+    private synchronized PdfHost pdf() { if (pdfHost == null) pdfHost = new PdfHost(act); return pdfHost; }
 
     // ---------- 私密：裝置識別碼、收到的檔案寫進 Download/Surge ----------
     private final Map<String, Object[]> pvOpen = new HashMap<>();

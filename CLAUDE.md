@@ -74,3 +74,10 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    遠端控制 App、非商店安裝卻開無障礙或裝置管理員為可疑。商店安裝且沒特徵的、與 Surge 同簽章（熊寶自己的 App）不列。可移除 App、開無障礙／安全性設定。
    通訊埠真正關閉（電腦 1.0.46（surgeNative 16））：作者問「通訊埠都封鎖關掉了 為啥還是開?」並說「既然都顯示高風險」要關。高風險通訊埠按關閉＝防火牆封鎖＋停用開這個通訊埠的服務（21 ftpsvc、23 TlntSvr、139/445 LanmanServer、3389 TermService、5985/5986 WinRM，其他用監聽程序 PID 對應服務），139 另關閉各網卡 NetBIOS；服務還在跑就算失敗。還原時恢復原本啟動類型與 NetBIOS。掃描會讀隔離紀錄，已封鎖的通訊埠顯示「已封鎖」，服務還在跑才再列出。
    手機最深度檢查（手機 1.0.26（NATIVE 5））：作者要「最深度 最廣 最齊全」。立即深度檢查改用 Java GuardScan（guardFiles）：走遍內部儲存＋SD 卡每個資料夾（含隱藏資料夾，Android/data、obb 系統不給讀），每個檔案讀檔頭核對真實格式（MZ、APK、ELF、DEX 配上不符的副檔名＝偽裝），ZIP 用 ZipFile、RAR4／RAR5 自己解析檔頭讀裡面檔名（7z 檔名被壓縮看不到），安裝檔用 getPackageArchiveInfo 分析套件、標籤、讀簡訊、覆蓋畫面、無障礙服務、裝置管理員、簽章；只回傳候選檔，照片影音檔頭相符的只計數。App 全部列入（含系統內建，內建只查更新過的遠端控制），新增隱藏圖示＋木馬型權限、宣告無障礙＋簡訊／裝置管理員規則。畫面顯示「這次檢查」數量與沒檢查到的部分（沒有所有檔案存取權時不顯示沒有問題）。開啟 Surge 的自動檢查仍是快速版。
+15. PDF 工具（電腦 1.0.48（surgeNative 18）、手機 1.0.27（NATIVE 6）起，作者要的 14 項）：合併、拆分、刪除／重排頁面、壓縮、旋轉頁面、加頁碼、加水印、PDF 轉圖片、圖片轉 PDF、加密、解密、填表單、提取文字、快速列印。
+   入口：手機「檔案管理」的「PDF 工具」、電腦「PDF 工具」分頁。畫面與邏輯兩端共用 shared/assets/www/pdftools.js、pdftools.css，平台差異由 SPdf.init 的 H 提供；程式庫在 vendor/pdf（PDF.js 4.10.38、@cantoo/pdf-lib 2.11.1、@cantoo/fontkit），寫進 PDF 的中文用 fonts/huninn-full.ttf（只嵌用到的字）。
+   全部在本機處理不上傳；做好的存新檔在原檔旁邊，同名加 (1)，不改原檔；選項、密碼只放記憶體。
+   紙張預設 A4，另有 A3、A5、B4、B5（JIS）、Letter、Legal、4×6 相片、同圖片大小（只有圖片轉 PDF）、自訂尺寸。
+   快速列印：預設印表機是名稱含 L5190 的那台，沒有才用系統預設；紙張大小（預設 A4）、列印範圍（全部或 1-3,5）、份數、彩色／黑白、單面／雙面。每頁先畫成 300 dpi 整張紙（四周留 3.4 mm）再送，份數由 Surge 展開成頁序。
+   Epson L5190：最大 Legal，選它時沒有 A3、B4；沒有自動雙面，雙面是先印單數頁、提示翻面再印雙數頁。
+   手機列印 Ipp.java（純 Java 的 IPP 用戶端，直接連印表機 631 埠，送 PWG Raster／URF／JPEG）＋ PdfHost.java（_ipp._tcp 尋找印表機、存檔、Android 系統列印）；找不到時可輸入網路位址，或用「Android 系統列印」。電腦列印 desktop/lib/print.js（已安裝的印表機，隱藏視窗靜默列印；紙張與雙面能力問 System.Drawing.Printing）。

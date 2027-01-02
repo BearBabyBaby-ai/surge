@@ -47,6 +47,11 @@ final class LocalContent {
                 if (b == null) return new WebResourceResponse("text/plain", "utf-8", 404, "none", cors(), new ByteArrayInputStream(new byte[0]));
                 return resp("image/jpeg", new ByteArrayInputStream(b), true);
             }
+            if (p.equals("/jpg")) { // PDF 工具：HEIC 等畫面讀不了的圖片
+                byte[] b = PdfHost.jpeg(u.getQueryParameter("path"));
+                if (b == null) return new WebResourceResponse("text/plain", "utf-8", 404, "none", cors(), new ByteArrayInputStream(new byte[0]));
+                return resp("image/jpeg", new ByteArrayInputStream(b), false);
+            }
             if (p.equals("/icon")) {
                 byte[] b = icon(c, u.getQueryParameter("pkg"));
                 if (b == null) return new WebResourceResponse("text/plain", "utf-8", 404, "none", cors(), new ByteArrayInputStream(new byte[0]));

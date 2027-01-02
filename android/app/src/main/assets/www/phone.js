@@ -88,9 +88,9 @@ function phoneSource(root,rootLabel,extra){
   return Object.assign(s,extra||{});
 }
 // 分類（圖片、影片…）：先依資料夾分組，可點進去或看全部
-function catSource(cat,label){
+function catSource(cat,label,keep){
   let data=null;
-  const load=async()=>{if(!data)data=await call('category',{cat});return data;};
+  const load=async()=>{if(!data){data=await call('category',{cat});if(keep)data=data.filter(keep);}return data;};
   const base=phoneSource(ROOT);
   const inv=fn=>async(...a)=>{const r=await fn(...a);data=null;return r;};
   const dirOf=p=>p.slice(0,p.lastIndexOf('/'));
@@ -371,6 +371,28 @@ function guardScreen(){
   return s;
 }
 
+// ---------- PDF 工具 ----------
+const pdfDir=p=>p.slice(0,p.lastIndexOf('/'));
+const pdfB64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s);};
+const PDF_CHUNK=786432; // 一次送給底層的大小（3 的倍數，base64 不用補字）
+async function pdfSend(u,fn){for(let o=0,k=0;o<u.length||!k;o+=PDF_CHUNK,k++)await fn(pdfB64(u.subarray(o,o+PDF_CHUNK)),k===0,o+PDF_CHUNK>=u.length);}
+window.SPdf.init({phone:true,base:'',
+  pick:o=>new Promise(res=>{let done=false;const img=o.kind==='image';const ok=l=>{done=true;pop();res(l.map(e=>({name:e.name,size:e.size,path:e.path})));};
+    const src=catSource(img?'image':'doc',img?'圖片':' PDF',img?null:e=>/\.pdf$/i.test(e.name));src.can={};src.actions=o.multi?[{label:'選取',pri:true,need:'file',run:ok}]:[];if(!o.multi)src.open=e=>ok([e]);
+    const scr=explorerScreen(o.title,o.multi?'可以選很多個':'',src,{multi:o.multi,pick:false,prefsKey:'pdf-'+o.kind,view:img?'md':'list'});const od=scr.destroy;scr.destroy=()=>{if(od)od();if(!done)res([]);};push(scr);}),
+  url:p=>'/file?path='+enc(p),thumb:p=>'/thumb?path='+enc(p),decodeUrl:p=>'/jpg?path='+enc(p),
+  save:async(dir,sub,name,bytes,fresh)=>{let h='';await pdfSend(bytes,async(b64,first,last)=>{h=await call('pdfSave',first?{first,last,dir,sub,name,fresh:!!fresh,b64}:{h,last,b64});});return h;},
+  dirOf:pdfDir,dirLabel:p=>pdfDir(p).replace(ROOT,'內部儲存').replace(/\//g,' › '),open:p=>call('open',{path:p}).catch(er=>U.toast(er.message)),
+  reveal:p=>{const d=pdfDir(p);openExplorer(d.split('/').pop(),'',phoneSource(d,d.split('/').pop()));},openDir:d=>openExplorer(d.split('/').pop(),'',phoneSource(d,d.split('/').pop())),
+  copy:t=>call('copyText',{text:t}),
+  printers:async()=>{let l=[];try{l=await call('prnFind');}catch(e){}return l.concat([{system:true,uri:'system',name:'Android 系統列印',note:'其他印表機、列印外掛，或存成 PDF',papers:[],duplex:true}]);},
+  addPrinter:async()=>{const v=await U.prompt('輸入印表機的網路位址','','加入');if(v==null||!v.trim())return null;const d=U.busy('連線中…');try{return await call('prnAdd',{host:v});}finally{d();}},addPrinterLabel:'輸入網路位址',noPrinter:'沒有找到印表機',
+  printBegin:()=>call('prnBegin'),printPage:(job,n,bytes)=>pdfSend(bytes,(b64,first)=>call('prnPage',{job,n,b64,first})),
+  printGo:(job,p,o)=>call('prnGo',Object.assign({job,uri:p.uri,system:!!p.system},o)),printEnd:job=>call('prnEnd',{job}).catch(()=>{}),
+  openTool:(id,files)=>pdfTool(id,files)});
+function pdfHome(){push({title:'PDF 工具',sub:window.SPdf.TOOLS.length+' 項',mount:el=>{el.innerHTML='<div class="page"></div>';el.firstChild.appendChild(window.SPdf.cats(id=>pdfTool(id)));}});}
+function pdfTool(id,files){let m;const scr={title:window.SPdf.toolName(id)[1],sub:'',mount:(el,s)=>{el.innerHTML='<div class="page fixed"></div>';m=window.SPdf.mount(el.firstChild,id,files);},destroy:()=>m&&m.destroy()};push(scr);}
+
 // ---------- 檔案管理首頁 ----------
 const CATS=[['image','圖片','g','img'],['video','影片','o','vid'],['audio','音樂','p','mus'],['doc','文件','c','doc'],['apk','安裝檔','b','apk'],['zip','壓縮檔','l','zip'],['download','下載','r','dl'],['other','其他','k','oth'],['app','應用程式','y','app']];
 function filesScreen(){
@@ -394,6 +416,7 @@ function filesScreen(){
      '<span class="kv" style="font-size:13px"><span class="mut">總容量</span><span class="mut" id="f-tot">…</span></span></div></div><div class="capbar" id="f-bar"></div></div>'+
      '<div class="cats" id="f-cats"></div>'+
      '<div class="quick"><button class="btn k-o" data-a="upload">'+U.ic('upload','currentColor',18)+'上傳</button><button class="btn k-p" data-a="qr">'+U.ic('qr','currentColor',18)+'QR Code</button><button class="btn k-c" data-a="shot">'+U.ic('cam','currentColor',18)+'快速拍照</button></div>'+
+     '<button class="lrow glass" data-a="pdf" style="background:var(--c-l);width:100%">'+U.bubble('doc','c',34,18)+'<span style="flex:1;text-align:left;font-size:16px;color:var(--c-t)">PDF 工具</span><span style="font-size:13px;color:var(--c-t)">'+window.SPdf.TOOLS.length+' 項</span></button>'+
      '<div class="card glass"><span style="font-size:16px">最近檔案｜7 天內</span><div id="f-rec" style="display:flex;flex-direction:column;gap:6px"><div class="ex-empty" style="padding:12px">讀取中…</div></div></div>'+
     '</div>';
     el.querySelector('.page').addEventListener('click',onClick);
@@ -425,6 +448,7 @@ function filesScreen(){
     if(a.dataset.a==='upload')openExplorer('上傳','選擇要上傳的檔案',phoneSource(ROOT),{multi:true});
     else if(a.dataset.a==='qr')scanQR();
     else if(a.dataset.a==='shot')quickShot();
+    else if(a.dataset.a==='pdf')pdfHome();
   }
   function openCat(k){
     const x=CATS.find(c=>c[0]===k);

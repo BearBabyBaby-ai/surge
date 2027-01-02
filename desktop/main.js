@@ -14,6 +14,7 @@ const BM = require('./lib/bookmarks');
 const AP = require('./lib/apps');
 const PV = require('./lib/private');
 const GD = require('./lib/guard');
+const PR = require('./lib/print');
 // 底層編號：main.js、lib、preload 有改就要加一（舊安裝檔就不會套用新畫面檔，要重下安裝檔）
 const NATIVE = (() => { try { return require('./package.json').surgeNative || 1; } catch (e) { return 1; } })();
 
@@ -145,6 +146,18 @@ h('pv:read', (p, off, len) => PV.read(p, off, len));
 h('pv:save', (hd, buf, first, name) => PV.save(hd, buf, first, name));
 h('pv:close', hd => PV.close(hd));
 h('pv:pick', () => PV.pick(win));
+// PDF 工具
+const pdfStat = p => { let size = 0; try { size = fs.statSync(p).size; } catch (e) {} return { name: path.basename(p), size, path: p }; };
+h('pdf:pick', async (kind, multi, title) => { const r = await dialog.showOpenDialog(win, { title, properties: multi ? ['openFile', 'multiSelections'] : ['openFile'], filters: [kind === 'image' ? { name: '圖片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'] } : { name: 'PDF', extensions: ['pdf'] }] }); return r.canceled ? [] : r.filePaths.map(pdfStat); });
+h('pdf:stat', ps => ps.map(pdfStat));
+h('pdf:read', p => fs.promises.readFile(p));
+h('pdf:save', (dir, sub, name, buf, fresh) => PR.save(dir, sub, name, buf, fresh));
+h('print:list', force => PR.list(win, force));
+h('print:add', () => shell.openExternal('ms-settings:printers').then(() => null));
+h('print:begin', () => PR.begin());
+h('print:page', (id, n, buf) => PR.page(id, n, buf));
+h('print:go', (id, o) => PR.go(id, o));
+h('print:end', id => PR.end(id));
 h('pv:open', p => shell.openPath(p));
 h('pv:remove', p => PV.remove(p));
 h('pv:mail', u => { if (String(u).startsWith('mailto:')) shell.openExternal(u); return true; });

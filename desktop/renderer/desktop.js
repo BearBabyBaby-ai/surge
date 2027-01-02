@@ -27,8 +27,27 @@ const state={page:'explorer',devices:[],serial:null,dev:null,link:null,lanBase:n
 
 // ---------- 分頁 ----------
 function show(p){state.page=p;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pg').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
-  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps(); if(p==='pv')initPv(); if(p==='guard'&&!guInit)initGuard();}
+  if(p==='phone')renderPhone(); if(p==='analysis'&&!anInit)initAnalysis(); if(p==='opt'&&!optInit)initOpt(); if(p==='bm'&&!bmInit)initBm(); if(p==='app'&&!apInit)initApps(); if(p==='pv')initPv(); if(p==='guard'&&!guInit)initGuard(); if(p==='pdf'&&!pdfInit)initPdf();}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.p));
+
+// ---------- PDF 工具 ----------
+let pdfInit=false,pdfCur=null;
+function initPdf(){
+  pdfInit=true;const pg=$('#pg-pdf');const dirOf=p=>p.replace(/[\\/][^\\/]*$/,'')+(/^[A-Za-z]:[\\/][^\\/]*$/.test(p)?SEP:'');
+  window.SPdf.init({phone:false,base:'shared/',pick:o=>api.pdf_pick(o.kind,o.multi,o.title),read:async p=>new Uint8Array(await api.pdf_read(p)),
+    url:p=>'surge://lfile/?path='+enc(p),thumb:p=>'surge://thumb/?path='+enc(p),save:(d,s,n,b,f)=>api.pdf_save(d,s,n,b,!!f),dirOf,dirLabel:dirOf,
+    open:p=>api.fs_open(p).catch(er=>U.toast(er.message)),reveal:p=>api.fs_reveal(p),openDir:p=>api.fs_open(p).catch(er=>U.toast(er.message)),copy:t=>navigator.clipboard.writeText(t),
+    printers:f=>api.print_list(f),addPrinter:()=>api.print_add(),addPrinterLabel:'新增印表機',noPrinter:'這台電腦還沒有安裝印表機。按「新增印表機」到 Windows 設定加入（L5190 選同一個網路或 USB），再按「重新尋找」。',
+    printBegin:()=>api.print_begin(),printPage:(j,n,b)=>api.print_page(j,n,b),printGo:(j,p,o)=>api.print_go(j,Object.assign({printer:p.uri,name:p.name},o)),printEnd:j=>api.print_end(j),openTool:(id,f)=>open(id,f)});
+  pg.innerHTML='<div style="display:flex;gap:18px;flex:1;min-height:0;min-width:0"><aside class="side glass" id="pdf-side"><span class="grp">PDF 工具</span>'+window.SPdf.TOOLS.map(t=>'<button class="it2" data-t="'+t[0]+'">'+U.bubble(t[2],t[3],28,15)+'<span>'+t[1]+'</span></button>').join('')+'</aside><div id="pdf-host" style="flex:1;min-width:0;min-height:0;display:flex"></div></div>';
+  const host=$('#pdf-host');
+  function open(id,files){if(pdfCur)pdfCur.destroy();$('#pdf-side').querySelectorAll('.it2').forEach(b=>b.classList.toggle('on',b.dataset.t===id));pdfCur=window.SPdf.mount(host,id,files);}
+  $('#pdf-side').onclick=e=>{const b=e.target.closest('[data-t]');if(b)open(b.dataset.t);};
+  host.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();pdfCur.el.classList.add('drop');}});
+  host.addEventListener('dragleave',e=>{if(!host.contains(e.relatedTarget))pdfCur.el.classList.remove('drop');});
+  host.addEventListener('drop',async e=>{e.preventDefault();pdfCur.el.classList.remove('drop');const ps=[...e.dataTransfer.files].map(f=>api.filePath(f)).filter(Boolean);if(ps.length)pdfCur.addFiles(await api.pdf_stat(ps));});
+  open('merge');
+}
 
 // ---------- 來源 ----------
 /** 檔案總管搜尋：原本版搜全部磁碟（排除系統副檔名）；外出版搜使用者六個資料夾加 D 槽。搜尋中可按停止，停止時列出已找到的 */

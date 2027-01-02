@@ -247,3 +247,7 @@ table.ct tr[data-k].on th{box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)}
 .gu-ports{margin-top:10px;display:flex;flex-direction:column;gap:8px}
 .gu-ph{font-size:15px;color:var(--title)}
 .gu-ports td.gu-prog{word-break:break-all;font-size:13px}
+/* 分頁變多（加了 PDF 工具），視窗較窄時縮小間距，最後面的分頁才不會被擠出去 */
+@media(max-width:1400px){.tabs{gap:2px}.tabs button{padding:0 12px}}
+@media(max-width:1220px){.top{gap:8px;padding-right:10px}.brand{gap:8px}.brand h1{font-size:20px}.brand img{width:44px;height:44px}.tabs button{padding:0 8px;font-size:14px}}
+@media(max-width:1090px){.brand h1{font-size:17px;letter-spacing:0}.tabs{gap:0;padding:4px 2px}.tabs button{padding:0 6px;font-size:13px}.status{font-size:12px}}
