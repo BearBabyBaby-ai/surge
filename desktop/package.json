@@ -1,7 +1,7 @@
 {
   "name": "surge",
   "productName": "Surge",
-  "version": "1.0.48",
+  "version": "1.0.49",
   "surgeNative": 18,
   "description": "Surge 電腦端：手機投影、檔案共用、檔案總管、檔案分析",
   "main": "main.js",
@@ -11,7 +11,7 @@
   "scripts": {
     "prepare-assets": "node scripts/prepare.js",
     "start": "node scripts/prepare.js && electron .",
-    "dist": "node scripts/prepare.js && electron-builder --win nsis --x64 --publish never"
+    "dist": "node scripts/prepare.js && node scripts/fix-nsis.js && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "sql.js": "1.12.0"

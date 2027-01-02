@@ -82,3 +82,6 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    Epson L5190：最大 Legal，選它時沒有 A3、B4；沒有自動雙面，雙面是先印單數頁、提示翻面再印雙數頁。
    手機列印 Ipp.java（純 Java 的 IPP 用戶端，直接連印表機 631 埠，送 PWG Raster／URF／JPEG）＋ PdfHost.java（_ipp._tcp 尋找印表機、存檔、Android 系統列印）；找不到時可輸入網路位址，或用「Android 系統列印」。電腦列印 desktop/lib/print.js（已安裝的印表機，隱藏視窗靜默列印；紙張與雙面能力問 System.Drawing.Printing）。
    GitHub 單檔上限 100 MB（104857600 位元組），電腦安裝檔要放 download 所以不能超過：package.json 的 electronLanguages 只留 zh-TW、en-US（1.0.48 起）。
+   電腦 1.0.49（surgeNative 維持 18；手機 1.0.27 用線上更新拿到同一份畫面）：開著的 PDF 可從畫面移除（電腦標題列「移除檔案」、手機檔案列的 ✕，只從畫面拿掉不動原檔）；PDF 轉圖片直接存在原檔同一個資料夾（檔名_頁數），不再另建「_圖片」資料夾，拆分照舊放「_拆分」資料夾。
+   安裝程式（電腦 1.0.49，電腦版與外出版）：安裝、更新、解除安裝前自動關掉從安裝資料夾執行的程式（Surge 自己、附的 adb），desktop/build/stop-surge.ps1＋installer.nsh 的 customCheckAppRunning；只認安裝資料夾路徑，Surge 桌面、別的軟體的 adb 不動；用系統管理員開的會跳一次 Windows 權限確認。electron-builder 的「無法關閉」訊息在舊版解除失敗（資料夾裡有檔案被占用）時也會跳，不一定是程式開著。
+   第一次安裝時安裝程式偶爾直接當掉（0xC0000005，electron-builder 範本的問題）：desktop/scripts/fix-nsis.js 在 npm run dist 時先修範本（做法同 Surge 桌面），升級 electron-builder 時要重看。

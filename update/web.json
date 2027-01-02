@@ -1,7 +1,7 @@
 {
  "desktop": {
   "native": 18,
-  "version": "1.0.48",
+  "version": "1.0.49",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
@@ -135,7 +135,7 @@
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
    "shared/pdftools.css": "310a254dc26798c37bad9dd87bffde05cb9e1355af95e2ceb8f08a1358b5db90",
-   "shared/pdftools.js": "58f9b45947b7605226bada22d1402ca08e7d8cbc4ba04f691eced2d2a3520ff4",
+   "shared/pdftools.js": "2cc1136ec2d884e8f505eea8c70b972f6926459f1340ae6754578d81e0b6a709",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
    "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
    "shared/private.js": "8d3a4bd1b60639b276c8ccb0958a53268e1d95c6ebf1cd6886215c8105627f04",
@@ -851,7 +851,7 @@
     "shared/assets/www/pdftools.css"
    ],
    "www/pdftools.js": [
-    "58f9b45947b7605226bada22d1402ca08e7d8cbc4ba04f691eced2d2a3520ff4",
+    "2cc1136ec2d884e8f505eea8c70b972f6926459f1340ae6754578d81e0b6a709",
     "shared/assets/www/pdftools.js"
    ],
    "www/private-mod.js": [
