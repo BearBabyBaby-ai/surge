@@ -9,6 +9,8 @@ Object.assign(U.P,{
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
  form:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/>',txt:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'});
 const TOOLS=[['merge','合併','dup','g'],['split','拆分','sort','o'],['pages','刪除／重排頁面','trash','r'],['compress','壓縮','zip','l'],['rotate','旋轉頁面','rot','c'],['num','加頁碼','num','b'],['wm','加水印','wm','p'],['toimg','PDF 轉圖片','img','g'],['toimgpdf','圖片轉 PDF','doc','c'],['lock','加密','lock','y'],['unlock','解密','unlock','l'],['form','填表單','form','o'],['text','提取文字','txt','k'],['print','快速列印','prn','p']];
+/** 只有電腦版有（要用電腦裡的 Word 轉） */
+const WORD=[['wordpdf','Word 轉 PDF','doc','b'],['wordimg','Word 轉圖片','img','o']];
 // 紙張（直式，mm）；B4、B5 用台灣常見的 JIS 尺寸。pwg 是網路列印協定的紙張名稱
 const SIZES=[['A4',210,297,'g','iso_a4_210x297mm'],['A3',297,420,'c','iso_a3_297x420mm'],['A5',148,210,'o','iso_a5_148x210mm'],['B4',257,364,'p','jis_b4_257x364mm'],['B5',182,257,'l','jis_b5_182x257mm'],['Letter',215.9,279.4,'b','na_letter_8.5x11in'],['Legal',215.9,355.6,'y','na_legal_8.5x14in'],['4×6 相片',101.6,152.4,'r','na_index-4x6_4x6in']];
 const MM=72/25.4, PAD=3.4; // 列印時四周留 3.4 mm（L5190 等噴墨機印不到的邊）
@@ -161,7 +163,7 @@ function mount(root,id,init){
   const T=toolName(id),S={files:[],pages:[],o:{}},o=S.o;let dead=false,io=null,token=0,busy=false;
   const el=U.el('<div class="pt '+(H.phone?'pt-p':'pt-d')+'"><div class="pt-main glass"><div class="pt-h"></div><div class="pt-hint hidden"></div><div class="pt-body"></div></div><div class="pt-side glass"><div class="pt-opts"></div><div class="pt-go"></div></div></div>');root.appendChild(el);
   const head=$q(el,'.pt-h'),hint=$q(el,'.pt-hint'),body=$q(el,'.pt-body'),opts=$q(el,'.pt-opts'),go=$q(el,'.pt-go');
-  const multi=id==='merge',imgs=()=>id==='toimgpdf'||(id==='print'&&S.kind==='image'),F=()=>S.files[0];
+  const W=id==='wordpdf'||id==='wordimg',multi=id==='merge'||W,imgs=()=>id==='toimgpdf'||(id==='print'&&S.kind==='image'),F=()=>S.files[0];
   const sub=s=>{if(H.setSub)H.setSub(s);};
   const setHint=t=>{hint.textContent=t||'';hint.classList.toggle('hidden',!t);};
 
@@ -193,22 +195,23 @@ function mount(root,id,init){
   /** 把開著的檔案從畫面拿掉（不動原檔），回到選檔案的畫面 */
   function removeFile(){if(busy)return;token++;if(io)io.disconnect();if(last===F())last=null;S.files=[];S.pages=[];S.kind='';S.val=null;S.valFor=null;S.txt=null;o.range='';opts.innerHTML='';go.innerHTML='';if(S.fr){S.fr.remove();S.fr=null;}empty();}
   function empty(){head.innerHTML=H.phone?'':'<span class="t">'+U.bubble(T[2],T[3],34,18)+esc(T[1])+'</span>';setHint('');const im=id==='toimgpdf',both=id==='print';
-    body.innerHTML='<div class="pt-empty">'+U.bubble(im?'img':'doc',im?'g':'c',66,34)+'<span>'+(H.phone?'':(im?'把圖片拖進來，或':both?'把 PDF 或圖片拖進來，或':'把 PDF 拖進來，或')+'按下面的按鈕選檔案')+'</span></div>';
+    body.innerHTML='<div class="pt-empty">'+U.bubble(im?'img':'doc',im?'g':'c',66,34)+'<span>'+(H.phone?'':(W?'把 Word 檔拖進來，或':im?'把圖片拖進來，或':both?'把 PDF 或圖片拖進來，或':'把 PDF 拖進來，或')+'按下面的按鈕選檔案')+'</span></div>';
     const bx=$q(body,'.pt-empty');if(H.phone)$q(bx,'span:last-child').remove();
     const add=(t,k,kind)=>{const b=U.el('<button class="btn '+k+'">'+t+'</button>');b.onclick=()=>pick(kind);bx.appendChild(b);};
-    if(both){add('選 PDF','pri','pdf');add('選圖片','k-c','image');}else add(im?'選圖片':'選 PDF','pri');
+    if(both){add('選 PDF','pri','pdf');add('選圖片','k-c','image');}else add(W?'選 Word 檔':im?'選圖片':'選 PDF','pri');
     el.querySelector('.pt-side').classList.add('hidden');sub('');}
 
   // --- 選檔 ---
-  async function pick(kind){kind=kind||(imgs()?'image':'pdf');const many=multi||kind==='image';let r;try{r=await H.pick({kind,multi:many,title:many?(kind==='image'?'選圖片':'選要合併的 PDF'):'選 PDF'});}catch(e){U.toast(e.message);return;}if(r&&r.length&&!dead)await addFiles(r,kind);}
-  const typeOf=f=>/\.pdf$/i.test(f.name)?'pdf':/\.(jpe?g|png|webp|gif|bmp|hei[cf]|avif)$/i.test(f.name)?'image':'';
+  async function pick(kind){kind=kind||(W?'word':imgs()?'image':'pdf');const many=multi||kind==='image';let r;try{r=await H.pick({kind,multi:many,title:W?'選 Word 檔':many?(kind==='image'?'選圖片':'選要合併的 PDF'):'選 PDF'});}catch(e){U.toast(e.message);return;}if(r&&r.length&&!dead)await addFiles(r,kind);}
+  const typeOf=f=>/\.(docx?|docm|rtf)$/i.test(f.name)&&!/^~\$/.test(f.name)?'word':/\.pdf$/i.test(f.name)?'pdf':/\.(jpe?g|png|webp|gif|bmp|hei[cf]|avif)$/i.test(f.name)?'image':'';
   async function addFiles(list,kind){
-    if(busy)return;list=list.filter(f=>typeOf(f));if(!list.length){U.toast(id==='toimgpdf'?'請選圖片':'請選 PDF');return;}
-    kind=kind||typeOf(list[0]);if(id==='toimgpdf')kind='image';else if(id!=='print')kind='pdf';
-    list=list.filter(f=>typeOf(f)===kind);if(!list.length){U.toast(kind==='image'?'這裡要放圖片':'這裡要放 PDF');return;}
+    if(busy)return;list=list.filter(f=>typeOf(f));if(!list.length){U.toast(W?'請選 Word 檔':id==='toimgpdf'?'請選圖片':'請選 PDF');return;}
+    kind=kind||typeOf(list[0]);if(W)kind='word';else if(id==='toimgpdf')kind='image';else if(id!=='print')kind='pdf';
+    list=list.filter(f=>typeOf(f)===kind);if(!list.length){U.toast(W?'這裡要放 Word 檔':kind==='image'?'這裡要放圖片':'這裡要放 PDF');return;}
     const d=U.busy('開啟中…');busy=true;
     try{
       if(kind==='image'){if(S.kind!=='image')S.files=[];S.kind='image';S.files=S.files.concat(list.map(f=>({path:f.path,name:f.name,size:f.size})));}
+      else if(W)S.files=S.files.concat(list.filter(f=>!S.files.some(x=>x.path===f.path)).map(f=>({path:f.path,name:f.name,size:f.size})));
       else if(multi){for(const f of list){const x={path:f.path,name:f.name,size:f.size};await openPdf(x);S.files.push(x);}}
       else{const x=list[0].pdf?list[0]:{path:list[0].path,name:list[0].name,size:list[0].size};
         if(id==='unlock'){await readBytes(x);const L=await lib();let need=false;try{await L.PDFDocument.load(x.bytes);}catch(e){need=true;}if(!need)throw fail('「'+x.name+'」沒有密碼保護，不用解密');}
@@ -242,7 +245,7 @@ function mount(root,id,init){
   // --- 圖片格、合併清單 ---
   function imageGrid(){if(io)io.disconnect();token++;body.innerHTML='<div class="pt-grid">'+S.files.map((f,i)=>'<div class="pt-pg" data-mv data-i="'+i+'"><div class="im"><img alt="" loading="lazy" src="'+esc(H.thumb(f.path))+'"></div><button class="pt-mini r del" data-a="del" aria-label="移除">'+U.ic('x','currentColor',15)+'</button><span class="nm">'+esc(f.name)+'</span><div class="mv"><button class="pt-mini" data-a="l" aria-label="往前"'+(i?'':' disabled')+'>'+U.ic('up','currentColor',16)+'</button><span>第 '+(i+1)+' 頁</span><button class="pt-mini fl" data-a="r" aria-label="往後"'+(i<S.files.length-1?'':' disabled')+'>'+U.ic('up','currentColor',16)+'</button></div></div>').join('')+'</div>';
     body.querySelectorAll('.im img').forEach((m,i)=>{m.onerror=()=>{m.onerror=null;m.src=H.url(S.files[i].path);};});} // 系統做不出縮圖就直接顯示原圖
-  function fileList(){body.innerHTML='<div class="pt-list">'+S.files.map((f,i)=>'<div class="pt-li" data-i="'+i+'"><span class="no">'+(i+1)+'</span>'+U.bubble('doc','c',34,18)+'<span class="tx"><span>'+esc(f.name)+'</span><span>'+U.size(f.size)+'｜'+f.count+' 頁</span></span><button class="pt-mini" data-a="l" aria-label="往前"'+(i?'':' disabled')+'><span style="transform:rotate(90deg);display:flex">'+U.ic('up','currentColor',16)+'</span></button><button class="pt-mini" data-a="r" aria-label="往後"'+(i<S.files.length-1?'':' disabled')+'><span style="transform:rotate(-90deg);display:flex">'+U.ic('up','currentColor',16)+'</span></button><button class="pt-mini r" data-a="del" aria-label="移除">'+U.ic('x','currentColor',15)+'</button></div>').join('')+'</div>';}
+  function fileList(){body.innerHTML='<div class="pt-list">'+S.files.map((f,i)=>'<div class="pt-li" data-i="'+i+'"><span class="no">'+(i+1)+'</span>'+U.bubble('doc','c',34,18)+'<span class="tx"><span>'+esc(f.name)+'</span><span>'+U.size(f.size)+(W?'':'｜'+f.count+' 頁')+'</span></span>'+(W?'':'<button class="pt-mini" data-a="l" aria-label="往前"'+(i?'':' disabled')+'><span style="transform:rotate(90deg);display:flex">'+U.ic('up','currentColor',16)+'</span></button><button class="pt-mini" data-a="r" aria-label="往後"'+(i<S.files.length-1?'':' disabled')+'><span style="transform:rotate(-90deg);display:flex">'+U.ic('up','currentColor',16)+'</span></button>')+'<button class="pt-mini r" data-a="del" aria-label="移除">'+U.ic('x','currentColor',15)+'</button></div>').join('')+'</div>';}
   function draw(){if(IMG())imageGrid();else if(multi)fileList();else if(id==='text')textView();else if(id==='form')formView();else{grid();if(mode==='move')body.querySelectorAll('.pt-pg').forEach(n=>n.setAttribute('data-mv',''));}}
 
   // --- 範圍 ---
@@ -259,6 +262,8 @@ function mount(root,id,init){
     rotate(){const n=U.el('<div class="pt-seg"><button data-r="-90">左轉</button><button data-r="90">右轉</button><button data-r="180">轉 180°</button></div>');n.onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=chosen();if(!c.length){U.toast('先勾選要轉的頁面');return;}c.forEach(p=>{p.rot=(p.rot+ +b.dataset.r+360)%360;});repaint();status();};row('方向',n);input('range','頁面','全部，或輸入 1-3,5','');input('out','檔名','',stem(F().name)+'_旋轉.pdf');button('存成新檔','rot','pri',doRotate);},
     num(){seg('pos','位置',[['bl','左下'],['bm','中下'],['br','右下'],['tr','右上']],'bm');seg('fmt','樣式',[['n','1'],['zh','第 1 頁'],['of','1 / 9']],'n');seg('size','大小',[['9','小'],['12','中'],['16','大']],'12');seg('skip','第一頁',[['0','也要加'],['1','封面不加']],'0');input('start','起始','1','1','inputmode="numeric"');input('out','檔名','',stem(F().name)+'_頁碼.pdf');button('加上頁碼','num','pri',()=>doStamp(false));},
     wm(){input('text','文字','例如 僅供參考','僅供參考');seg('lay','排法',[['one','中間一個'],['all','鋪滿']],'one');seg('ang','角度',[['d','斜的'],['h','平的']],'d');seg('size','大小',[['0.5','小'],['0.75','中'],['1','大']],'0.75');seg('op','濃淡',[['0.12','淡'],['0.22','中'],['0.4','濃']],'0.22');colors('col','顏色',['#7d6b5f','#b02a2a','#0b7285','#0f6f5f','#5f3dc4']);input('out','檔名','',stem(F().name)+'_水印.pdf');button('加上水印','wm','pri',()=>doStamp(true));},
+    wordpdf(){button('轉成 PDF','doc','pri',()=>doWord(false));},
+    wordimg(){seg('fmt','格式',[['jpg','JPG'],['png','PNG']],'jpg');seg('dpi','清晰度',[['150','一般 150'],['200','清晰 200'],['300','列印 300']],'200');button('轉成圖片','img','pri',()=>doWord(true));},
     toimg(){input('range','頁面','全部，或輸入 1-3,5','');seg('fmt','格式',[['jpg','JPG'],['png','PNG']],'jpg');seg('dpi','清晰度',[['150','一般 150'],['200','清晰 200'],['300','列印 300']],'200');S.tip=text('');S.b=button('開始轉換','img','pri',doToImg);},
     toimgpdf(){paperRow(false);seg('dir','方向',[['a','自動'],['p','直式'],['l','橫式']],'a');seg('mar','邊界',[['0','無'],['10','小'],['20','大']],'10');input('out','檔名','','圖片合併_'+today()+'.pdf');if(!H.phone)text('存到第一張圖片旁邊，不會改到原本的圖片');button('製作 PDF','doc','pri',doImgPdf);button('快速列印','prn','k-p',()=>{H.openTool('print',S.files.map(f=>({path:f.path,name:f.name,size:f.size})));});},
     lock(){input('pw','密碼','設定開啟密碼','','type="password" autocomplete="new-password"');input('pw2','再一次','再輸入一次','','type="password" autocomplete="new-password"');text('打開新檔時要輸入這個密碼（AES-256 加密）。密碼忘記就打不開，Surge 不會記住。');input('out','檔名','',stem(F().name)+'_加密.pdf');button('加上密碼','lock','pri',doLock);},
@@ -278,10 +283,10 @@ function mount(root,id,init){
   /** 標題列、提示、按鈕上的數字 */
   function status(){
     if(!S.files.length)return;const n=S.pages.length,c=chosen().length;let pill='';
-    if(multi){const t=S.files.reduce((a,f)=>a+f.count,0);pill=S.files.length+' 個檔案，共 '+t+' 頁';}else if(IMG())pill='共 '+S.files.length+' 張';else if(mode==='sel')pill=(id==='print'?'印 ':'已選 ')+c+' 頁';else if(id==='pages')pill='剩 '+n+' 頁';else pill='共 '+F().count+' 頁';
+    if(W)pill='共 '+S.files.length+' 個檔案';else if(multi){const t=S.files.reduce((a,f)=>a+f.count,0);pill=S.files.length+' 個檔案，共 '+t+' 頁';}else if(IMG())pill='共 '+S.files.length+' 張';else if(mode==='sel')pill=(id==='print'?'印 ':'已選 ')+c+' 頁';else if(id==='pages')pill='剩 '+n+' 頁';else pill='共 '+F().count+' 頁';
     sub(pill);head.innerHTML=(H.phone?'<span style="flex:1;white-space:nowrap;font-size:15px">'+(IMG()?'圖片順序':multi?'合併順序':id==='text'?'文字內容':id==='form'?'直接在格子裡填':'頁面')+'</span>':'<span class="t">'+U.bubble(T[2],T[3],34,18)+esc(T[1])+'</span><span class="pill k-g">'+pill+'</span><span class="sp"></span>');
     const add=(t,k,fn)=>{const b=U.el('<button class="btn '+k+'">'+t+'</button>');b.onclick=fn;head.appendChild(b);};
-    if(IMG()||multi){add(U.ic('plus','currentColor',16)+(multi?'加 PDF':'加圖片'),'k-g',()=>pick(multi?'pdf':'image'));if(!H.phone||id==='print')add(id==='print'?'換檔案':'全部清除','out',()=>{S.files=[];S.pages=[];S.kind='';empty();});}
+    if(IMG()||multi){add(U.ic('plus','currentColor',16)+(W?'加 Word 檔':multi?'加 PDF':'加圖片'),'k-g',()=>pick(W?'word':multi?'pdf':'image'));if(!H.phone||id==='print')add(id==='print'?'換檔案':'全部清除','out',()=>{S.files=[];S.pages=[];S.kind='';empty();});}
     else if(mode==='sel'){add('全選','k-g',()=>{S.pages.forEach(p=>{p.sel=true;});o.range='';syncRange();repaint();status();});add('全不選','out',()=>{S.pages.forEach(p=>{p.sel=false;});o.range='';syncRange();repaint();status();});}
     else if(id==='pages'&&(n!==F().count||S.pages.some((p,i)=>p.n!==i+1)))add('還原','out',()=>{S.pages=Array.from({length:F().count},(_,i)=>({n:i+1,rot:0,sel:true}));draw();status();});
     else if(id==='form'){add('－','out',()=>zoom(-1));add('＋','out',()=>zoom(1));}
@@ -292,7 +297,7 @@ function mount(root,id,init){
   }
   function build(){el.querySelector('.pt-side').classList.remove('hidden');opts.innerHTML='';go.innerHTML='';if(S.fr){S.fr.remove();S.fr=null;}
     for(const k of ['out'])if(!multi&&id!=='toimgpdf')delete o[k];
-    DEF[id]();if(!IMG()&&!multi)fileRow();setHint(multi?'由上到下依序合併，按箭頭或'+(H.phone?'按住':'直接')+'拖動調整順序':id==='toimgpdf'?'一張圖片一頁，按左右箭頭或'+(H.phone?'按住':'直接')+'拖動調整順序':'');draw();status();}
+    DEF[id]();if(!IMG()&&!multi)fileRow();setHint(W?'用這台電腦的 Word 在背景轉，不會打開視窗；新檔存在原檔旁邊':multi?'由上到下依序合併，按箭頭或'+(H.phone?'按住':'直接')+'拖動調整順序':id==='toimgpdf'?'一張圖片一頁，按左右箭頭或'+(H.phone?'按住':'直接')+'拖動調整順序':'');draw();status();}
 
   // --- 做事 ---
   async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){if(e&&e.message!=='cancel'){console.error(e);U.toast(e.user?e.message:'處理失敗：'+(e&&e.message||e));}}finally{busy=false;}}
@@ -312,6 +317,19 @@ function mount(root,id,init){
   async function doCompress(){const f=F(),p=progress('壓縮中…');try{const L=await lib(),d=await editPdf(f);await compress(d,L,o.lv,(a,b)=>p.f('壓縮中 '+a+' / '+b));const b=await d.save({useObjectStreams:true});if(b.length>f.size*.97)throw fail('這份 PDF 已經很小，沒辦法再壓縮，沒有存新檔');await savePdf(b,'壓縮.pdf','壓縮完成',n=>U.size(f.size)+' → '+U.size(n)+'，少了 '+Math.round((1-n/f.size)*100)+'%');}finally{p.d();}}
   async function doRotate(){if(!S.pages.some(p=>p.rot))throw fail('還沒有轉任何頁面');const p=progress('處理中…');try{const L=await lib(),d=await editPdf(F());S.pages.forEach(x=>{if(x.rot){const g=d.getPage(x.n-1);g.setRotation(L.degrees((((g.getRotation().angle+x.rot)%360)+360)%360));}});await savePdf(d,'旋轉.pdf','完成');}finally{p.d();}}
   async function doStamp(w){if(w&&!o.text.trim())throw fail('請輸入水印文字');const p=progress('處理中…');try{const L=await lib(),d=await editPdf(F()),font=await embedFont(d),n=d.getPageCount();for(let i=0;i<n;i++){const g=d.getPage(i),v=visual(g);drawPlan(L,g,w?wmPlan(o,v.vw,v.vh,(t,s)=>font.widthOfTextAtSize(t,s)):numPlan(o,i,n,v.vw,v.vh),font,v);if(i%20===0){p.f('處理中 '+(i+1)+' / '+n);await tick();}}await savePdf(d,w?'水印.pdf':'頁碼.pdf','完成');}finally{p.d();}}
+  /** Word 轉 PDF、轉圖片：一個一個轉，有失敗的繼續轉下一個，最後一起說明 */
+  async function doWord(img){const fs=S.files.slice(),bad=[];let path='',ok=0,pg=0;const p=progress('轉換中…');
+    try{let i=0;for(const f of fs){const at=fs.length>1?'（'+(++i)+' / '+fs.length+'）':'';p.f('Word 轉換中'+at);let x=null;
+      try{const b=await H.word(f.path),dir=H.dirOf(f.path);
+        if(!img)path=await H.save(dir,'',stem(f.name)+'.pdf',b);
+        else{x={name:f.name,path:f.path,bytes:b};await openPdf(x);const w=Math.max(2,String(x.count).length);
+          for(let n=1;n<=x.count;n++){p.f('存成圖片 '+n+' / '+x.count+at);const v=(await x.pdf.getPage(n)).getViewport({scale:1}),cv=await renderPage(x,n,v.width/72*+o.dpi),t=await bytesOf(await toBlob(cv,o.fmt==='png'?'image/png':'image/jpeg',.92));cv.width=0;path=await H.save(dir,'',stem(f.name)+'_'+pad(n,w)+'.'+o.fmt,t);pg++;}}
+        ok++;}
+      catch(e){if(/沒有安裝 Word/.test(e.message))throw fail(e.message);bad.push('「'+f.name+'」'+e.message);}finally{if(x&&x.pdf)x.pdf.destroy();}}
+    }finally{p.d();}
+    const no=bad.length?'沒有轉成：'+bad.join('；'):'';
+    if(!ok)throw fail(no);
+    if(!img&&fs.length===1)done(path,'轉換完成');else doneDir(path,bad.length?'部分完成':'轉換完成',(img?'共 '+pg+' 張圖片':'共 '+ok+' 個 PDF')+(no?'。'+no:''));}
   async function doToImg(){const c=chosen(),f=F();if(!c.length)throw fail('先勾選要轉的頁面');const p=progress('轉換中…');let path='';try{const w=Math.max(2,String(f.count).length);let i=0;for(const x of c){p.f('轉換中 '+(++i)+' / '+c.length);const v=(await f.pdf.getPage(x.n)).getViewport({scale:1}),cv=await renderPage(f,x.n,v.width/72*+o.dpi),b=await bytesOf(await toBlob(cv,o.fmt==='png'?'image/png':'image/jpeg',.92));cv.width=0;path=await H.save(H.dirOf(f.path),'',stem(f.name)+'_'+pad(x.n,w)+'.'+o.fmt,b);}}finally{p.d();}doneDir(path,'轉換完成','共 '+c.length+' 張圖片');}
   async function doImgPdf(){const p=progress('製作中…');try{const L=await lib(),d=await L.PDFDocument.create();let i=0;for(const f of S.files){p.f('製作中 '+(++i)+' / '+S.files.length);await tick();const im=await embedImage(d,f);f.bytes=null;
       if(o.paper==='same'){const k=Math.min(.75,14400/Math.max(im.width,im.height));d.addPage([im.width*k,im.height*k]).drawImage(im,{x:0,y:0,width:im.width*k,height:im.height*k});continue;}
@@ -387,5 +405,5 @@ function mount(root,id,init){
   return {addFiles:l=>addFiles(l),pick:()=>pick(),el,state:S,destroy(){dead=true;token++;if(io)io.disconnect();el.remove();}};
 }
 function cats(onPick){const n=U.el('<div class="pt-cats">'+TOOLS.map(t=>'<button class="pt-cat" data-t="'+t[0]+'" style="background:var(--'+t[3]+'-l);color:var(--'+t[3]+'-t)">'+U.bubble(t[2],t[3],42,22)+'<span>'+t[1]+'</span></button>').join('')+'</div>');n.onclick=e=>{const b=e.target.closest('[data-t]');if(b)onPick(b.dataset.t);};return n;}
-window.SPdf={TOOLS,SIZES,init:h=>{H=h;},mount,cats,toolName,_t:{parseRange,rangeText,printOrder,exifOrient,paperOk,numPlan,wmPlan}};
+window.SPdf={TOOLS,SIZES,init:h=>{H=h;if(h.word&&!toolName('wordpdf'))TOOLS.splice(TOOLS.findIndex(t=>t[0]==='toimgpdf')+1,0,...WORD);},mount,cats,toolName,_t:{parseRange,rangeText,printOrder,exifOrient,paperOk,numPlan,wmPlan}};
 })();

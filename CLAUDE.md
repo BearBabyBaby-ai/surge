@@ -86,3 +86,4 @@ https://docs.google.com/document/d/17N-Wezr-6sV7zQcbIITkZcsy1E88XdRBzcF-VAFZckE
    安裝程式（電腦 1.0.49，電腦版與外出版）：安裝、更新、解除安裝前自動關掉從安裝資料夾執行的程式（Surge 自己、附的 adb），desktop/build/stop-surge.ps1＋installer.nsh 的 customCheckAppRunning；只認安裝資料夾路徑，Surge 桌面、別的軟體的 adb 不動；用系統管理員開的會跳一次 Windows 權限確認。electron-builder 的「無法關閉」訊息在舊版解除失敗（資料夾裡有檔案被占用）時也會跳，不一定是程式開著。
    第一次安裝時安裝程式偶爾直接當掉（0xC0000005，electron-builder 範本的問題）：desktop/scripts/fix-nsis.js 在 npm run dist 時先修範本（做法同 Surge 桌面），升級 electron-builder 時要重看。
    安裝程式（電腦 1.0.50，電腦版與外出版）：先跑舊版的解除安裝，失敗兩次就由 desktop/build/clear-old.ps1 清掉舊版檔案再裝新版，不再跳「無法關閉」。檔案被別的程式鎖死才停下來，寫出程式名稱與檔名，關掉按「重試」續裝，按「取消」舊版原樣保留。接點在 desktop/scripts/fix-nsis.js（改 electron-builder 範本 installUtil.nsh）。
+   Word 轉 PDF、Word 轉圖片（電腦 1.0.51（surgeNative 19），電腦版與外出版，作者要的「word 不開檔案情況下轉」「納入 PDF 分頁內」）：desktop/lib/word.js 用 PowerShell 叫這台電腦的 Word 在背景轉（不顯示視窗、不執行巨集、用暫存複本不動原檔），轉圖片是先轉 PDF 再用 PDF.js 畫；可一次多個，存在原檔旁邊，同名加 (1)。沒裝 Word 就顯示無法轉。手機沒有這兩項（SPdf.init 有給 word 才加進 TOOLS）。

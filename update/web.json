@@ -1,14 +1,14 @@
 {
  "desktop": {
-  "native": 18,
-  "version": "1.0.50",
+  "native": 19,
+  "version": "1.0.51",
   "src": {
    "renderer": "desktop/renderer/",
    "shared": "shared/assets/www/"
   },
   "files": {
    "renderer/desktop.css": "b1634629824636444ffb4d0e7419af43e5b412c6b33ed2cbe5cf50bc983fbea9",
-   "renderer/desktop.js": "b9a8130eb72c667819d1c4be3c283e67f137947c59da009a7d972a505012218e",
+   "renderer/desktop.js": "5e66bbab4b62f0e8ef1e597bb30648fd15f3780ad58a8dd5dc45e31a8c61b99f",
    "renderer/index.html": "28a9983fa0c0c455a52edaac6a8476ab0a13d2e7848696a8f0655a25f0fd1e41",
    "renderer/mirror.js": "717a8b69232cf2c94325b84273b98a13a24a0bc099f6db5ae4327269a6e87757",
    "shared/explorer.js": "a1b1901958cd02487d6f4913c66ff649c28545f91d0f330408878ebb88a6f8f0",
@@ -135,7 +135,7 @@
    "shared/img/heart_beads.png": "8c40086c82e4cec024010466bd3d884ba7e9a7b04cc968c4661dd8565c335137",
    "shared/img/logo.png": "3c8ac4d2e4bc2b32b1f53a64c98c45077e171c4b73a90ee9bbf0043df8444193",
    "shared/pdftools.css": "310a254dc26798c37bad9dd87bffde05cb9e1355af95e2ceb8f08a1358b5db90",
-   "shared/pdftools.js": "2cc1136ec2d884e8f505eea8c70b972f6926459f1340ae6754578d81e0b6a709",
+   "shared/pdftools.js": "740a647c213e56bdea2bcf495ea1479fd055bd06ae3f411bd145159c82e5ad6c",
    "shared/private-mod.js": "f56eb0dfa6d8ee6c28e64a7db3993d785884762ef13da238ad82b0c76390fc87",
    "shared/private.css": "2029e2ba9feccce8aa31c432985e0157eb9586d2439155669829cd29e21d8a83",
    "shared/private.js": "8d3a4bd1b60639b276c8ccb0958a53268e1d95c6ebf1cd6886215c8105627f04",
@@ -851,7 +851,7 @@
     "shared/assets/www/pdftools.css"
    ],
    "www/pdftools.js": [
-    "2cc1136ec2d884e8f505eea8c70b972f6926459f1340ae6754578d81e0b6a709",
+    "740a647c213e56bdea2bcf495ea1479fd055bd06ae3f411bd145159c82e5ad6c",
     "shared/assets/www/pdftools.js"
    ],
    "www/private-mod.js": [

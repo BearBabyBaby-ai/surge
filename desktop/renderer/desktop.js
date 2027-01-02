@@ -34,7 +34,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.datase
 let pdfInit=false,pdfCur=null;
 function initPdf(){
   pdfInit=true;const pg=$('#pg-pdf');const dirOf=p=>p.replace(/[\\/][^\\/]*$/,'')+(/^[A-Za-z]:[\\/][^\\/]*$/.test(p)?SEP:'');
-  window.SPdf.init({phone:false,base:'shared/',pick:o=>api.pdf_pick(o.kind,o.multi,o.title),read:async p=>new Uint8Array(await api.pdf_read(p)),
+  window.SPdf.init({phone:false,base:'shared/',pick:o=>api.pdf_pick(o.kind,o.multi,o.title),read:async p=>new Uint8Array(await api.pdf_read(p)),word:async p=>new Uint8Array(await api.word_pdf(p)),
     url:p=>'surge://lfile/?path='+enc(p),thumb:p=>'surge://thumb/?path='+enc(p),save:(d,s,n,b,f)=>api.pdf_save(d,s,n,b,!!f),dirOf,dirLabel:dirOf,
     open:p=>api.fs_open(p).catch(er=>U.toast(er.message)),reveal:p=>api.fs_reveal(p),openDir:p=>api.fs_open(p).catch(er=>U.toast(er.message)),copy:t=>navigator.clipboard.writeText(t),
     printers:f=>api.print_list(f),addPrinter:()=>api.print_add(),addPrinterLabel:'新增印表機',noPrinter:'這台電腦還沒有安裝印表機。按「新增印表機」到 Windows 設定加入（L5190 選同一個網路或 USB），再按「重新尋找」。',
