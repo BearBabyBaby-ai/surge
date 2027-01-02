@@ -22,8 +22,8 @@ const tick=()=>new Promise(r=>setTimeout(r,0));
 const loaded={};
 function script(f){return loaded[f]=loaded[f]||new Promise((ok,no)=>{const s=document.createElement('script');s.src=H.base+'vendor/pdf/'+f;s.onload=ok;s.onerror=()=>{delete loaded[f];no(fail('PDF 程式載入失敗'));};document.head.appendChild(s);});}
 async function lib(){await script('pdf-lib.min.js');return window.PDFLib;}
-let pjs=null;
-function pdfjs(){return pjs=pjs||(async()=>{const b=new URL(H.base+'vendor/pdf/',location.href).href;const m=await import(b+'pdf.min.js');const P=m.getDocument?m:(window.pdfjsLib||m.default);P.GlobalWorkerOptions.workerSrc=b+'pdf.worker.min.js';P._b=b;return P;})().catch(e=>{pjs=null;throw e;});}
+let pjs=null,pjsBase='';
+function pdfjs(){return pjs=pjs||(async()=>{const b=new URL(H.base+'vendor/pdf/',location.href).href;const m=await import(b+'pdf.min.js');const P=m.getDocument?m:(window.pdfjsLib||m.default);P.GlobalWorkerOptions.workerSrc=b+'pdf.worker.min.js';pjsBase=b;return P;})().catch(e=>{pjs=null;throw e;});}
 let fontBytes=null;
 async function embedFont(doc){await script('fontkit.min.js');if(!fontBytes)fontBytes=await (await fetch(H.base+'fonts/huninn-full.ttf')).arrayBuffer();doc.registerFontkit(window.fontkit);return doc.embedFont(fontBytes,{subset:true});}
 
@@ -34,7 +34,7 @@ async function openPdf(f){
   if(f.pdf)return f;
   const P=await pdfjs(), bytes=await readBytes(f);let pw=f.password,tries=0;
   for(;;){
-    try{f.pdf=await P.getDocument({data:bytes.slice(),password:pw,cMapUrl:P._b+'cmaps/',cMapPacked:true,standardFontDataUrl:P._b+'standard_fonts/',isEvalSupported:false,useSystemFonts:true,useWorkerFetch:false}).promise;break;}
+    try{f.pdf=await P.getDocument({data:bytes.slice(),password:pw,cMapUrl:pjsBase+'cmaps/',cMapPacked:true,standardFontDataUrl:pjsBase+'standard_fonts/',isEvalSupported:false,useSystemFonts:true,useWorkerFetch:false}).promise;break;}
     catch(e){
       if(e&&e.name==='PasswordException'){const v=await askPw('「'+f.name+'」有密碼',tries++?'密碼不對，再輸入一次':'輸入開啟密碼');if(v==null)throw fail('cancel');pw=v;continue;}
       throw fail(e&&e.name==='InvalidPDFException'?'「'+f.name+'」不是 PDF，或檔案已損壞':'打不開「'+f.name+'」：'+(e&&e.message||e));
